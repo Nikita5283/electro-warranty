@@ -41,7 +41,9 @@ async def lifespan(app: FastAPI):
     try:
         Base.metadata.create_all(bind=engine)
         with Session(engine) as db:
-            StatsServiceFacade(db).seed_demo_requests_if_empty()
+            facade = StatsServiceFacade(db)
+            facade.seed_demo_requests_if_empty()
+            facade.sync_serviced_cells_with_locker()
     except Exception as exc:
         logger.warning(f"Предупреждение при инициализации requests_db: {exc}")
 

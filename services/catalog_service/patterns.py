@@ -55,11 +55,18 @@ class StandardCalendarWarrantyCalculator(WarrantyCalculatorStrategy):
 class SerialNumberFactory:
     """Генерирует уникальный серийный номер для изделия по категории"""
     CATEGORY_PREFIXES = {
+        "Видеокарты": "GPU",
+        "Процессоры": "CPU",
+        "Мониторы": "MON",
+        "Периферия": "PER",
+        "Накопители": "SSD",
         "Смартфоны": "PHN",
         "Ноутбуки": "NBK",
         "Телевизоры": "TV",
         "Аудио": "AUD",
         "Бытовая техника": "APP",
+        "Техника для кухни": "KTC",
+        "Климат и дом": "CLM",
     }
 
     @classmethod
@@ -151,6 +158,7 @@ class CatalogServiceFacade:
             category=payload.category.strip(),
             price=payload.price,
             warranty_months=payload.warranty_months,
+            image_url=payload.image_url.strip() if payload.image_url else None,
             is_active=True,
             created_at=utc_now(),
         )
@@ -181,6 +189,8 @@ class CatalogServiceFacade:
             product.price = payload.price
         if payload.warranty_months is not None:
             product.warranty_months = payload.warranty_months
+        if payload.image_url is not None:
+            product.image_url = payload.image_url.strip() or None
         if payload.is_active is not None:
             product.is_active = payload.is_active
 
@@ -343,15 +353,9 @@ class CatalogServiceFacade:
     # Сидирование начальных данных
 
     def seed_default_catalog(self) -> None:
-        """Заполняет справочник электротоваров и покупки при первом запуске"""
+        """Заполняет справочник электротоваров и покупки при первом запуске (идемпотентно по ID)"""
         if not self.config.seed_catalog:
             return
-
-        existing_count = len(self.db.scalars(select(ProductModel)).all())
-        if existing_count > 0:
-            return
-
-        logger.info("Инициализация начального каталога электротоваров...")
 
         default_products = [
             ProductModel(
@@ -408,9 +412,249 @@ class CatalogServiceFacade:
                 is_active=True,
                 created_at=utc_now(),
             ),
+            ProductModel(
+                id="PROD0007",
+                name="NVIDIA GeForce RTX 5090 Founders 32GB",
+                category="Видеокарты",
+                price=249990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0008",
+                name="ASUS ROG Astral RTX 5080 OC 16GB",
+                category="Видеокарты",
+                price=139990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0009",
+                name="MSI GeForce RTX 5070 Ti Ventus 3X 16GB",
+                category="Видеокарты",
+                price=89990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0010",
+                name="AMD Radeon RX 9070 XT Nitro+ 16GB",
+                category="Видеокарты",
+                price=74990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0011",
+                name="Процессор AMD Ryzen 7 9800X3D",
+                category="Процессоры",
+                price=54990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0012",
+                name='Монитор OLED 27" 240Hz ProView',
+                category="Мониторы",
+                price=79990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0013",
+                name="Gigabyte GeForce RTX 5070 Aero OC 12GB",
+                category="Видеокарты",
+                price=64990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0014",
+                name="Sapphire Radeon RX 9070 Pulse 16GB",
+                category="Видеокарты",
+                price=62990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0015",
+                name="Процессор Intel Core Ultra 9 285K",
+                category="Процессоры",
+                price=63990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0016",
+                name="Процессор AMD Ryzen 9 9950X",
+                category="Процессоры",
+                price=69990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0017",
+                name='Монитор 34" UltraWide QD-OLED 175Hz',
+                category="Мониторы",
+                price=109990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0018",
+                name='Монитор 32" 4K IPS StudioDisplay Pro',
+                category="Мониторы",
+                price=64990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0019",
+                name="Механическая клавиатура Keychron Q1 Pro",
+                category="Периферия",
+                price=19990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0020",
+                name="Игровая мышь Superlight 2 Pro Wireless",
+                category="Периферия",
+                price=14990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0021",
+                name="Ноутбук MacBook Pro 14 M4 Pro 24/512GB",
+                category="Ноутбуки",
+                price=219990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0022",
+                name="Смартфон iPhone 16 Pro 256GB Natural Titanium",
+                category="Смартфоны",
+                price=119990.0,
+                warranty_months=12,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0023",
+                name="Портативная колонка Studio Sound One",
+                category="Аудио",
+                price=24990.0,
+                warranty_months=12,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0024",
+                name="SSD накопитель NVMe PCIe 5.0 2TB Pro",
+                category="Накопители",
+                price=22990.0,
+                warranty_months=60,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0025",
+                name="Стиральная машина EcoWash 8 кг Инвертор",
+                category="Бытовая техника",
+                price=44990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0026",
+                name="Холодильник NoFrost Duo 360 л Графит",
+                category="Бытовая техника",
+                price=69990.0,
+                warranty_months=36,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0027",
+                name="Вертикальный пылесос AirStick V15 Pro",
+                category="Бытовая техника",
+                price=32990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0028",
+                name="Микроволновая печь Minimal Grill 23 л",
+                category="Техника для кухни",
+                price=14990.0,
+                warranty_months=12,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0029",
+                name="Электрический чайник ThermoKettle Pro 1.7 л",
+                category="Техника для кухни",
+                price=6990.0,
+                warranty_months=12,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0030",
+                name="Аэрогриль CrispAir Dual 6.5 л",
+                category="Техника для кухни",
+                price=13990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0031",
+                name="Увлажнитель и очиститель PureMist S4",
+                category="Климат и дом",
+                price=16990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
+            ProductModel(
+                id="PROD0032",
+                name="Парогенератор SteamCare Pro",
+                category="Климат и дом",
+                price=18990.0,
+                warranty_months=24,
+                is_active=True,
+                created_at=utc_now(),
+            ),
         ]
-        self.db.add_all(default_products)
-        self.db.commit()
+
+        added_products = 0
+        for prod in default_products:
+            if self.db.get(ProductModel, prod.id) is None:
+                self.db.add(prod)
+                added_products += 1
+        if added_products > 0:
+            self.db.commit()
 
         # Создаем тестовые покупки для пользователя USER0001 (Иван)
         now = utc_now()
@@ -442,8 +686,24 @@ class CatalogServiceFacade:
                 purchase_date=now - timedelta(days=800),
                 warranty_until=now - timedelta(days=435),
             ),
+            # 4. Покупка флагманской видеокарты с действующей гарантией
+            PurchaseModel(
+                id="PUR00003",
+                product_id="PROD0007",
+                client_id="USER0001",
+                serial_number="SN-GPU-509012K",
+                purchase_date=now - timedelta(days=14),
+                warranty_until=now + timedelta(days=1080),
+            ),
         ]
-        self.db.add_all(default_purchases)
-        self.db.commit()
 
-        logger.info(f"Каталог инициализирован: {len(default_products)} товаров, {len(default_purchases)} покупок.")
+        added_purchases = 0
+        for pur in default_purchases:
+            if self.db.get(PurchaseModel, pur.id) is None:
+                self.db.add(pur)
+                added_purchases += 1
+        if added_purchases > 0:
+            self.db.commit()
+
+        if added_products > 0 or added_purchases > 0:
+            logger.info(f"Каталог инициализирован: +{added_products} товаров, +{added_purchases} покупок.")

@@ -37,8 +37,12 @@ if not logger.handlers:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Создаем таблицы базы данных и инициализируем каталог товаров
+    # Создаем таблицы базы данных и добавляем отсутствующие колонки при обновлении схемы
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(product)")).fetchall()]
+        if "image_url" not in cols:
+            conn.execute(text("ALTER TABLE product ADD COLUMN image_url VARCHAR(500)"))
     with Session(engine) as db:
         CatalogServiceFacade(db).seed_default_catalog()
     logger.info("Микросервис catalog-service запущен на порту 8002.")

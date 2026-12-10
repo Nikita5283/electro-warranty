@@ -1,4 +1,5 @@
 import os
+import time
 import logging
 from typing import Optional, Dict
 
@@ -20,6 +21,7 @@ class StatsConfigSingleton:
             cls._instance = super().__new__(cls)
             cls._instance.users_service_url = os.getenv("USERS_SERVICE_URL", "http://127.0.0.1:8001")
             cls._instance.catalog_service_url = os.getenv("CATALOG_SERVICE_URL", "http://127.0.0.1:8002")
+            cls._instance.locker_service_url = os.getenv("LOCKER_SERVICE_URL", "").strip()
             cls._instance.http_timeout = float(os.getenv("EXTERNAL_TIMEOUT", "3.0"))
         return cls._instance
 
@@ -93,3 +95,33 @@ class ExternalServiceAdapter:
         info = fallback_products.get(product_id, {"name": product_id, "category": "Электротовары"})
         self._product_cache[product_id] = info
         return info
+
+    def occupy_locker_cell(self, cell_code: str, request_id: str, retries: int = 5, retry_delay: float = 0.4) -> bool:
+        """Синхронизирует занятость ячейки постамата для обслуженной заявки (POST /internal/cells/{code}/occupy)"""
+        if not self.config.locker_service_url:
+            return False
+
+        url = f"{self.config.locker_service_url.rstrip('/')}/internal/cells/{cell_code}/occupy"
+        for attempt in range(retries):
+            try:
+                resp = self.http.post(url, json={"request_id": request_id})
+                if resp.status_code == 200:
+                    return True
+                if resp.status_code in (404, 409):
+                    logger.warning(
+                        f"Не удалось синхронизировать ячейку {cell_code} для заявки {request_id}: HTTP {resp.status_code}"
+                    )
+                    return False
+                logger.warning(
+                    f"Неожиданный ответ locker-service при синхронизации {cell_code}: HTTP {resp.status_code}"
+                )
+            except httpx.RequestError as exc:
+                if attempt < retries - 1:
+                    time.sleep(retry_delay)
+                    continue
+                logger.warning(f"locker-service недоступен при синхронизации ячейки {cell_code}: {exc}")
+                return False
+            except Exception as exc:
+                logger.warning(f"Ошибка синхронизации ячейки {cell_code}: {exc}")
+                return False
+        return False
