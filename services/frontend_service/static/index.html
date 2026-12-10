@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ЭлектроГарант - Система гарантийного обслуживания</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <a href="#home" class="brand" id="brand-link">
+                <span class="brand-logo">⚡</span>
+                <div>
+                    <div class="brand-title">ЭлектроГарант</div>
+                    <div class="brand-sub">Гарантийное обслуживание и постамат</div>
+                </div>
+            </a>
+
+            <form class="header-search" id="global-search-form" autocomplete="off">
+                <input type="text" id="global-search-input" placeholder="Поиск товаров в каталоге..." aria-label="Поиск товаров">
+                <button type="submit" class="btn btn-secondary btn-sm">Найти</button>
+            </form>
+
+            <nav class="nav" id="main-nav"></nav>
+
+            <div class="auth-bar" id="auth-bar"></div>
+        </div>
+    </header>
+
+    <main class="container main-content" id="app-root">
+        <div class="card">Загрузка интерфейса...</div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-inner">
+            <span>АСГО «ЭлектроГарант» - микросервисная система гарантийного обслуживания электротоваров</span>
+            <span>API Gateway: <code id="gw-label">http://127.0.0.1:8000</code></span>
+        </div>
+    </footer>
+
+    <div class="modal-backdrop hidden" id="modal-backdrop">
+        <div class="modal card" id="modal-box"></div>
+    </div>
+
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="/config.js"></script>
+    <script src="/app.js"></script>
+</body>
+</html>
