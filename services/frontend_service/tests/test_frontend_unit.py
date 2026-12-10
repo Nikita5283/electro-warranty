@@ -72,7 +72,7 @@ class TestFrontendService(unittest.TestCase):
 
         # Assert
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("ЭлектроГарант", resp.text)
+        self.assertIn("nds", resp.text)
 
 
 if __name__ == "__main__":

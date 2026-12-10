@@ -9,6 +9,7 @@ class ProductCreateSchema(BaseModel):
     category: str = Field(..., max_length=100, description="Категория товара")
     price: float = Field(..., gt=0, description="Розничная цена товара")
     warranty_months: int = Field(..., gt=0, le=120, description="Срок гарантии производителя в месяцах")
+    image_url: Optional[str] = Field(None, max_length=500, description="URL изображения товара")
 
 
 class ProductUpdateSchema(BaseModel):
@@ -16,7 +17,13 @@ class ProductUpdateSchema(BaseModel):
     category: Optional[str] = Field(None, max_length=100)
     price: Optional[float] = Field(None, gt=0)
     warranty_months: Optional[int] = Field(None, gt=0, le=120)
+    image_url: Optional[str] = Field(None, max_length=500)
     is_active: Optional[bool] = None
+
+
+class ProductImageUploadSchema(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=255)
+    data_url: str = Field(..., min_length=10)
 
 
 class ProductOut(BaseModel):
@@ -25,6 +32,7 @@ class ProductOut(BaseModel):
     category: str
     price: float
     warranty_months: int
+    image_url: Optional[str] = None
     is_active: bool
     created_at: datetime
 

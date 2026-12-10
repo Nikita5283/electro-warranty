@@ -503,6 +503,42 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertEqual(st_routers.notify_request_closed("REQ1")["status"], "accepted")
         self.assertEqual(st_routers.notify_event({"request_id": "REQ1"})["status"], "accepted")
 
+    def test_sync_serviced_cells_skips_when_locker_url_not_configured(self):
+        # Arrange
+        facade, mock_db, mock_adapter = self._make_facade([])
+        mock_adapter.config = MagicMock(locker_service_url="")
+
+        # Act
+        synced = facade.sync_serviced_cells_with_locker()
+
+        # Assert
+        self.assertEqual(synced, 0)
+        mock_db.scalars.assert_not_called()
+        mock_adapter.occupy_locker_cell.assert_not_called()
+
+    def test_sync_serviced_cells_occupies_cells_for_serviced_requests(self):
+        # Arrange
+        req = st_models.ServiceRequestModel(
+            id="REQ00003",
+            purchase_id="PUR00001",
+            client_id="USER0001",
+            product_id="PROD0001",
+            employee_id="EMP00001",
+            problem_description="desc",
+            status="товар обслужен",
+            cell_code="A-102",
+        )
+        facade, _, mock_adapter = self._make_facade([req])
+        mock_adapter.config = MagicMock(locker_service_url="http://127.0.0.1:8004")
+        mock_adapter.occupy_locker_cell.return_value = True
+
+        # Act
+        synced = facade.sync_serviced_cells_with_locker()
+
+        # Assert
+        self.assertEqual(synced, 1)
+        mock_adapter.occupy_locker_cell.assert_called_once_with("A-102", "REQ00003")
+
 
 if __name__ == "__main__":
     unittest.main()

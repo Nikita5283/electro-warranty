@@ -35,8 +35,10 @@ ROUTES = [
     RouteRule("GET", "/api/v1/users", "users-service", [EMPLOYEE, MANAGER]),
     RouteRule("GET", "/api/v1/users/{id}", "users-service", [EMPLOYEE, MANAGER]),
 
-    RouteRule("GET", "/api/v1/products", "catalog-service", ALL_ROLES),
-    RouteRule("GET", "/api/v1/products/{id}", "catalog-service", ALL_ROLES),
+    RouteRule("GET", "/api/v1/products", "catalog-service", None),
+    RouteRule("POST", "/api/v1/products/upload-image", "catalog-service", [ADMIN]),
+    RouteRule("GET", "/api/v1/products/images/{filename}", "catalog-service", None),
+    RouteRule("GET", "/api/v1/products/{id}", "catalog-service", None),
     RouteRule("POST", "/api/v1/products", "catalog-service", [ADMIN]),
     RouteRule("PUT", "/api/v1/products/{id}", "catalog-service", [ADMIN]),
     RouteRule("DELETE", "/api/v1/products/{id}", "catalog-service", [ADMIN]),

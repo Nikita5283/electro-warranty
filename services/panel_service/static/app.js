@@ -715,7 +715,11 @@ function loadPositions() {
 function attachNodeEvents(node) {
     const id = node.dataset.id;
     node.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0 || event.target.closest("a")) return;
+        if (event.button !== 0) return;
+        if (event.target.closest("a, button")) {
+            event.stopPropagation();
+            return;
+        }
         event.stopPropagation();
         const startX = event.clientX;
         const startY = event.clientY;
@@ -759,7 +763,7 @@ function attachNodeEvents(node) {
 
 function setupCanvas() {
     el.viewport.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || event.target.closest("a, button")) return;
         const startX = event.clientX;
         const startY = event.clientY;
         const startView = { ...state.view };

@@ -373,3 +373,22 @@ class StatsServiceFacade:
         self.db.add_all(history_items)
         self.db.commit()
         logger.info("Демонстрационные заявки успешно созданы.")
+
+    def sync_serviced_cells_with_locker(self) -> int:
+        """Занимает в locker-service ячейки для всех заявок в статусе 'товар обслужен'"""
+        locker_url = getattr(getattr(self.adapter, "config", None), "locker_service_url", "")
+        if not locker_url:
+            return 0
+
+        stmt = select(ServiceRequestModel).where(
+            ServiceRequestModel.status == "товар обслужен",
+            ServiceRequestModel.cell_code.is_not(None),
+        )
+        serviced_requests = list(self.db.scalars(stmt).all())
+        synced = 0
+        for req in serviced_requests:
+            if req.cell_code and self.adapter.occupy_locker_cell(req.cell_code, req.id):
+                synced += 1
+        if synced > 0:
+            logger.info(f"Синхронизировано занятых ячеек постамата: {synced}")
+        return synced

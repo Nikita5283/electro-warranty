@@ -1,51 +1,171 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ЭлектроГарант - Система гарантийного обслуживания</title>
-    <link rel="stylesheet" href="/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>nds - Магазин электроники и гарантийный сервис</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-size='26' font-weight='600'%3Ends%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <header class="topbar">
-        <div class="container topbar-inner">
-            <a href="#home" class="brand" id="brand-link">
-                <span class="brand-logo">⚡</span>
-                <div>
-                    <div class="brand-title">ЭлектроГарант</div>
-                    <div class="brand-sub">Гарантийное обслуживание и постамат</div>
-                </div>
-            </a>
 
-            <form class="header-search" id="global-search-form" autocomplete="off">
-                <input type="text" id="global-search-input" placeholder="Поиск товаров в каталоге..." aria-label="Поиск товаров">
-                <button type="submit" class="btn btn-secondary btn-sm">Найти</button>
-            </form>
+  <a href="#/profile" class="promo-bar" id="promo-bar">
+    <span id="promo-bar-text">Официальная гарантия до 36 мес. и выдача из постамата 24/7</span>
+    <svg class="play-tri" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <polygon points="6,4 20,12 6,20" />
+    </svg>
+  </a>
 
-            <nav class="nav" id="main-nav"></nav>
+  <header class="site-nav" id="site-nav">
+    <div class="container nav-inner">
+      <a href="#/" class="wordmark" aria-label="nds главная">nds</a>
 
-            <div class="auth-bar" id="auth-bar"></div>
-        </div>
-    </header>
+      <nav class="nav-links" id="main-nav" aria-label="Основная навигация">
+        <a href="#/catalog" class="nav-link" data-nav="catalog">Каталог</a>
+        <a href="#/categories" class="nav-link" data-nav="categories">Категории</a>
+        <a href="#/profile/returns" class="nav-link" data-nav="returns">Гарантия</a>
+      </nav>
 
-    <main class="container main-content" id="app-root">
-        <div class="card">Загрузка интерфейса...</div>
-    </main>
+      <div class="search-wrap">
+        <form class="search-pill" id="global-search-form" role="search">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="16.5" y1="16.5" x2="21" y2="21" />
+          </svg>
+          <input
+            type="search"
+            id="global-search-input"
+            class="search-input"
+            placeholder="Поиск товаров и категорий"
+            aria-label="Поиск товаров и категорий"
+            autocomplete="off"
+          >
+          <button type="button" class="search-clear-btn hidden" id="global-search-clear" aria-label="Очистить поиск">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="7" y1="7" x2="17" y2="17" />
+              <line x1="17" y1="7" x2="7" y2="17" />
+            </svg>
+          </button>
+        </form>
+        <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="Результаты поиска"></div>
+      </div>
 
-    <footer class="footer">
-        <div class="container footer-inner">
-            <span>АСГО «ЭлектроГарант» - микросервисная система гарантийного обслуживания электротоваров</span>
-            <span>API Gateway: <code id="gw-label">http://127.0.0.1:8000</code></span>
-        </div>
-    </footer>
+      <div class="nav-actions">
+        <a href="#/profile" class="icon-btn" id="nav-profile-btn" aria-label="Профиль">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6" />
+          </svg>
+          <span class="nav-user-tag hidden" id="nav-user-tag"></span>
+          <span class="nav-role-pill hidden" id="nav-role-pill"></span>
+        </a>
 
-    <div class="modal-backdrop hidden" id="modal-backdrop">
-        <div class="modal card" id="modal-box"></div>
+        <button type="button" class="icon-btn cart-icon-btn" id="nav-cart-btn" aria-label="Корзина">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8h12l1 12H5L6 8z" />
+            <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+          </svg>
+          <span class="cart-badge hidden" id="cart-count-badge">0</span>
+        </button>
+      </div>
     </div>
+  </header>
 
-    <div class="toast-container" id="toast-container"></div>
+  <main id="app-root"></main>
 
-    <script src="/config.js"></script>
-    <script src="/app.js"></script>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-cols">
+        <div>
+          <h3 class="footer-heading">Каталог</h3>
+          <ul class="footer-list">
+            <li><a href="#/categories" class="footer-link">Категории</a></li>
+            <li><a href="#/catalog" class="footer-link">Все товары</a></li>
+            <li><a href="#/catalog?category=%D0%92%D0%B8%D0%B4%D0%B5%D0%BE%D0%BA%D0%B0%D1%80%D1%82%D1%8B" class="footer-link">Видеокарты</a></li>
+            <li><a href="#/catalog?category=%D0%9F%D1%80%D0%BE%D1%86%D0%B5%D1%81%D1%81%D0%BE%D1%80%D1%8B" class="footer-link">Процессоры</a></li>
+            <li><a href="#/catalog?category=%D0%9C%D0%BE%D0%BD%D0%B8%D1%82%D0%BE%D1%80%D1%8B" class="footer-link">Мониторы</a></li>
+            <li><a href="#/catalog?category=%D0%9F%D0%B5%D1%80%D0%B8%D1%84%D0%B5%D1%80%D0%B8%D1%8F" class="footer-link">Периферия</a></li>
+            <li><a href="#/catalog?category=%D0%9D%D0%B0%D0%BA%D0%BE%D0%BF%D0%B8%D1%82%D0%B5%D0%BB%D0%B8" class="footer-link">Накопители</a></li>
+            <li><a href="#/catalog?category=%D0%91%D1%8B%D1%82%D0%BE%D0%B2%D0%B0%D1%8F%20%D1%82%D0%B5%D1%85%D0%BD%D0%B8%D0%BA%D0%B0" class="footer-link">Бытовая техника</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Покупателю</h3>
+          <ul class="footer-list">
+            <li><a href="#/cart" class="footer-link">Корзина</a></li>
+            <li><a href="#/profile" class="footer-link">История покупок</a></li>
+            <li><a href="#/profile/returns" class="footer-link">Возврат и гарантия</a></li>
+            <li><a href="#/auth" class="footer-link">Личный кабинет</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Сервисный центр</h3>
+          <ul class="footer-list">
+            <li class="footer-text">г. Пермь, ул. Проф. Поздеева, 11</li>
+            <li class="footer-text">Постамат: 08:00-23:00</li>
+            <li class="footer-text">+7 (342) 200-45-90</li>
+            <li class="footer-text">support@nds-store.local</li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">О магазине</h3>
+          <ul class="footer-list">
+            <li><a href="#/" class="footer-link">Главная nds</a></li>
+            <li><a href="#/catalog?category=%D0%A2%D0%B5%D1%85%D0%BD%D0%B8%D0%BA%D0%B0%20%D0%B4%D0%BB%D1%8F%20%D0%BA%D1%83%D1%85%D0%BD%D0%B8" class="footer-link">Техника для кухни</a></li>
+            <li><a href="#/catalog?category=%D0%9A%D0%BB%D0%B8%D0%BC%D0%B0%D1%82%20%D0%B8%20%D0%B4%D0%BE%D0%BC" class="footer-link">Климат и дом</a></li>
+            <li><a href="#/catalog?category=%D0%A2%D0%B5%D0%BB%D0%B5%D0%B2%D0%B8%D0%B7%D0%BE%D1%80%D1%8B" class="footer-link">Телевизоры</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Оплата</h3>
+          <ul class="footer-list">
+            <li class="footer-payment">МИР</li>
+            <li class="footer-payment">СБП</li>
+            <li class="footer-payment">Visa</li>
+            <li class="footer-payment">Mastercard</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span class="footer-copyright">© 2026 nds. Магазин электроники.</span>
+        <a href="#/profile/returns" class="footer-legal">Условия гарантии</a>
+        <a href="#/catalog" class="footer-legal">Каталог товаров</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="drawer-backdrop" id="cart-drawer-backdrop" aria-hidden="true"></div>
+  <aside class="cart-drawer" id="cart-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Корзина">
+    <div class="drawer-header">
+      <h2 class="drawer-title">Корзина</h2>
+      <button type="button" class="icon-btn" id="cart-drawer-close" aria-label="Закрыть корзину">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="cart-drawer-body"></div>
+    <div class="drawer-footer" id="cart-drawer-footer"></div>
+  </aside>
+
+  <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-box" id="modal-box"></div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="/config.js"></script>
+  <script src="/products-meta.js"></script>
+  <script src="/cabinets.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

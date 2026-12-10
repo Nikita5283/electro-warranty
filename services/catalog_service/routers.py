@@ -1,6 +1,9 @@
+import base64
+import uuid
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Header, Query, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -9,12 +12,24 @@ from schemas import (
     ProductOut,
     ProductCreateSchema,
     ProductUpdateSchema,
+    ProductImageUploadSchema,
     PurchaseOut,
     PurchaseCreateSchema,
     InternalPurchaseOut,
     InternalProductOut,
     AuditLogOut,
 )
+
+UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+ALLOWED_IMAGE_MIMES = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 products_router = APIRouter(prefix="/api/v1/products", tags=["Products"])
 purchases_router = APIRouter(prefix="/api/v1/purchases", tags=["Purchases"])
@@ -60,6 +75,42 @@ def get_products(
     """Каталог товаров магазина электротоваров с возможностью поиска и фильтрации"""
     facade = CatalogServiceFacade(db)
     return facade.list_products(category=category, search=search, include_inactive=include_inactive)
+
+
+@products_router.post("/upload-image", status_code=201)
+def upload_product_image(payload: ProductImageUploadSchema):
+    """Загрузка изображения товара администратором (data URL в JSON)"""
+    raw = payload.data_url.strip()
+    if "," not in raw or not raw.startswith("data:"):
+        raise HTTPException(status_code=422, detail="Некорректный формат изображения (ожидается data URL)")
+    header, b64_data = raw.split(",", 1)
+    mime = header[5:].split(";", 1)[0].strip().lower()
+    ext = ALLOWED_IMAGE_MIMES.get(mime)
+    if not ext:
+        raise HTTPException(status_code=422, detail="Поддерживаются только изображения JPG, PNG, WebP или GIF")
+    try:
+        content = base64.b64decode(b64_data, validate=True)
+    except Exception:
+        raise HTTPException(status_code=422, detail="Не удалось декодировать файл изображения")
+    if not content or len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=422, detail="Размер изображения не должен превышать 5 МБ")
+
+    filename = f"{uuid.uuid4().hex[:12]}{ext}"
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    (UPLOADS_DIR / filename).write_bytes(content)
+    return {"image_url": f"/api/v1/products/images/{filename}"}
+
+
+@products_router.get("/images/{filename}")
+def get_product_image(filename: str):
+    """Выдача загруженного изображения товара"""
+    safe_name = Path(filename).name
+    if safe_name != filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Некорректное имя файла")
+    file_path = UPLOADS_DIR / safe_name
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Изображение не найдено")
+    return FileResponse(file_path)
 
 
 @products_router.get("/{id}", response_model=ProductOut)
