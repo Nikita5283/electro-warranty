@@ -171,6 +171,30 @@ services:
     networks:
       - warranty-net
 
+  frontend-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: frontend-service
+    working_dir: /app/services/frontend_service
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./services/frontend_service:/app/services/frontend_service
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+    restart: unless-stopped
+    networks:
+      - warranty-net
+
   panel-service:
     build:
       context: .
