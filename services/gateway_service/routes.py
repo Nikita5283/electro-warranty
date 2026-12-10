@@ -31,15 +31,19 @@ class RouteRule:
 ROUTES = [
     RouteRule("POST", "/api/v1/auth/register", "users-service", None),
     RouteRule("POST", "/api/v1/auth/login", "users-service", None),
+    RouteRule("GET", "/api/v1/users/me", "users-service", ALL_ROLES),
+    RouteRule("GET", "/api/v1/users", "users-service", [EMPLOYEE, MANAGER]),
     RouteRule("GET", "/api/v1/users/{id}", "users-service", [EMPLOYEE, MANAGER]),
 
     RouteRule("GET", "/api/v1/products", "catalog-service", ALL_ROLES),
     RouteRule("GET", "/api/v1/products/{id}", "catalog-service", ALL_ROLES),
     RouteRule("POST", "/api/v1/products", "catalog-service", [ADMIN]),
     RouteRule("PUT", "/api/v1/products/{id}", "catalog-service", [ADMIN]),
+    RouteRule("DELETE", "/api/v1/products/{id}", "catalog-service", [ADMIN]),
     RouteRule("POST", "/api/v1/purchases", "catalog-service", [CLIENT]),
     RouteRule("GET", "/api/v1/purchases", "catalog-service", [CLIENT]),
     RouteRule("GET", "/api/v1/purchases/{id}", "catalog-service", [CLIENT, EMPLOYEE]),
+    RouteRule("GET", "/api/v1/audit/catalog", "catalog-service", [ADMIN]),
 
     RouteRule("GET", "/api/v1/requests/statuses", "request-service", [EMPLOYEE, MANAGER]),
     RouteRule("POST", "/api/v1/requests", "request-service", [CLIENT]),
@@ -50,10 +54,14 @@ ROUTES = [
 
     RouteRule("GET", "/api/v1/cells", "locker-service", [EMPLOYEE]),
     RouteRule("POST", "/api/v1/cells", "locker-service", [ADMIN]),
+    RouteRule("DELETE", "/api/v1/cells/{code}", "locker-service", [ADMIN]),
+    RouteRule("GET", "/api/v1/audit/lockers", "locker-service", [ADMIN]),
 
     RouteRule("GET", "/api/v1/stats/requests", "stats-service", [MANAGER]),
     RouteRule("GET", "/api/v1/stats/employees", "stats-service", [MANAGER]),
     RouteRule("GET", "/api/v1/stats/products", "stats-service", [MANAGER]),
+
+    RouteRule("GET", "/api/v1/logs", "gateway", [ADMIN]),
 ]
 
 

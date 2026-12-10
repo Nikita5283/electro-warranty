@@ -393,6 +393,7 @@ function databaseNodeHtml(db) {
 }
 
 function clientsNodeHtml() {
+    const frontendUrl = `${window.location.protocol}//${window.location.hostname}:8080`;
     return `
         <div class="node-head">
             <div>
@@ -402,7 +403,8 @@ function clientsNodeHtml() {
         </div>
         <div class="chips">
             <span class="chip">Клиент</span><span class="chip">Сотрудник</span><span class="chip">Начальник</span>
-        </div>`;
+        </div>
+        <div style="margin-top:8px"><a class="link-pill" href="${esc(frontendUrl)}" target="_blank" rel="noopener">Открыть кабинеты ${icon("external")}</a></div>`;
 }
 
 function renderNode(id) {
@@ -713,7 +715,7 @@ function loadPositions() {
 function attachNodeEvents(node) {
     const id = node.dataset.id;
     node.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || event.target.closest("a")) return;
         event.stopPropagation();
         const startX = event.clientX;
         const startY = event.clientY;

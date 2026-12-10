@@ -1,6 +1,8 @@
 import asyncio
+import json
 import logging
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -118,7 +120,78 @@ class GatewayFacade:
     async def handle(self, request: Request) -> Response:
         ctx = GatewayContext(request)
         await self.chain.handle(ctx)
+        if ctx.rule.service == "gateway":
+            return await self._collect_logs(ctx)
         return await self._forward(ctx)
+
+    def _read_gateway_logs(self, level: Optional[str], limit: int) -> list:
+        logs_dir = Path("logs")
+        if not logs_dir.exists():
+            return []
+        files = sorted(logs_dir.glob("*.log*"), key=lambda p: p.stat().st_mtime, reverse=True)
+        entries = []
+        target_level = level.upper() if level else None
+        for path in files:
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in reversed(lines):
+                parts = line.split(" | ", 2)
+                if len(parts) == 3:
+                    ts, lvl, msg = parts[0].strip(), parts[1].strip().upper(), parts[2].strip()
+                else:
+                    ts, lvl, msg = "", "INFO", line.strip()
+                if target_level and lvl != target_level:
+                    continue
+                entries.append({"service": "gateway", "timestamp": ts, "level": lvl, "message": msg})
+                if len(entries) >= limit:
+                    return entries
+        return entries
+
+    async def _fetch_service_logs(self, name: str, base_url: str, level: Optional[str], limit: int) -> list:
+        params = {"limit": limit}
+        if level:
+            params["level"] = level
+        try:
+            resp = await self.http.get(base_url + "/internal/logs", params=params, timeout=httpx.Timeout(2.0, connect=0.5))
+            if resp.status_code == 200:
+                return resp.json().get("entries", [])
+        except (httpx.RequestError, ValueError, Exception) as exc:
+            logger.warning(f"Не удалось получить логи {name}: {exc}")
+        return []
+
+    async def _collect_logs(self, ctx: GatewayContext) -> Response:
+        service_filter = ctx.request.query_params.get("service")
+        level_filter = ctx.request.query_params.get("level")
+        try:
+            limit = max(1, min(int(ctx.request.query_params.get("limit", "100")), 500))
+        except ValueError:
+            limit = 100
+
+        all_entries = []
+        if not service_filter or service_filter == "gateway":
+            all_entries.extend(self._read_gateway_logs(level_filter, limit))
+
+        targets = [
+            (name, url)
+            for name, url in self.config.service_urls.items()
+            if not service_filter or service_filter == name
+        ]
+        if targets:
+            results = await asyncio.gather(
+                *[self._fetch_service_logs(name, url, level_filter, limit) for name, url in targets]
+            )
+            for items in results:
+                all_entries.extend(items)
+
+        all_entries.sort(key=lambda e: e.get("timestamp", ""), reverse=True)
+        payload = {"total": len(all_entries[:limit]), "entries": all_entries[:limit]}
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            status_code=200,
+            media_type="application/json",
+        )
 
     def _build_headers(self, ctx: GatewayContext) -> dict:
         headers = {}
