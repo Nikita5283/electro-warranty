@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Header, Query, HTTPException
 from sqlalchemy.orm import Session
@@ -12,11 +13,39 @@ from schemas import (
     PurchaseCreateSchema,
     InternalPurchaseOut,
     InternalProductOut,
+    AuditLogOut,
 )
 
 products_router = APIRouter(prefix="/api/v1/products", tags=["Products"])
 purchases_router = APIRouter(prefix="/api/v1/purchases", tags=["Purchases"])
+audit_router = APIRouter(prefix="/api/v1/audit", tags=["Audit"])
 internal_router = APIRouter(prefix="/internal", tags=["Internal"])
+
+
+def _read_service_logs(service_name: str, logs_dir: Path, level: Optional[str], limit: int) -> List[dict]:
+    if not logs_dir.exists():
+        return []
+    files = sorted(logs_dir.glob("*.log*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    entries = []
+    target_level = level.upper() if level else None
+    safe_limit = max(1, min(limit, 500))
+    for path in files:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in reversed(lines):
+            parts = line.split(" | ", 2)
+            if len(parts) == 3:
+                ts, lvl, msg = parts[0].strip(), parts[1].strip().upper(), parts[2].strip()
+            else:
+                ts, lvl, msg = "", "INFO", line.strip()
+            if target_level and lvl != target_level:
+                continue
+            entries.append({"service": service_name, "timestamp": ts, "level": lvl, "message": msg})
+            if len(entries) >= safe_limit:
+                return entries
+    return entries
 
 
 # Каталог товаров (/api/v1/products)
@@ -25,11 +54,12 @@ internal_router = APIRouter(prefix="/internal", tags=["Internal"])
 def get_products(
     category: Optional[str] = Query(None, description="Фильтр по категории"),
     search: Optional[str] = Query(None, description="Поиск по наименованию"),
+    include_inactive: bool = Query(False, description="Показывать архивные/удалённые товары"),
     db: Session = Depends(get_db),
 ):
     """Каталог товаров магазина электротоваров с возможностью поиска и фильтрации"""
     facade = CatalogServiceFacade(db)
-    return facade.list_products(category=category, search=search)
+    return facade.list_products(category=category, search=search, include_inactive=include_inactive)
 
 
 @products_router.get("/{id}", response_model=ProductOut)
@@ -60,6 +90,28 @@ def update_product(
     """Обновление атрибутов товара в каталоге (Администратор)"""
     facade = CatalogServiceFacade(db)
     return facade.update_product(id, payload, user_id=x_user_id)
+
+
+@products_router.delete("/{id}", response_model=ProductOut)
+def delete_product(
+    id: str,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+):
+    """Деактивация (удаление из активного каталога) товара (Администратор)"""
+    facade = CatalogServiceFacade(db)
+    return facade.delete_product(id, user_id=x_user_id)
+
+
+# Протокол аудита (/api/v1/audit/catalog)
+
+@audit_router.get("/catalog", response_model=List[AuditLogOut])
+def get_catalog_audit(
+    limit: int = Query(100, ge=1, le=500, description="Максимум записей"),
+    db: Session = Depends(get_db),
+):
+    """Протокол изменений справочника товаров для администратора"""
+    return CatalogServiceFacade(db).list_audit_logs(limit=limit)
 
 
 # Покупки клиентов (/api/v1/purchases)
@@ -101,10 +153,18 @@ def get_purchases(
 
 
 @purchases_router.get("/{id}", response_model=PurchaseOut)
-def get_purchase_by_id(id: str, db: Session = Depends(get_db)):
+def get_purchase_by_id(
+    id: str,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
     """Карточка покупки с полной информацией о товаре и гарантии"""
     facade = CatalogServiceFacade(db)
-    return facade.get_purchase(id)
+    purchase = facade.get_purchase(id)
+    if x_user_role == "CLIENT" and x_user_id and purchase.client_id != x_user_id:
+        raise HTTPException(status_code=403, detail="Нет доступа к чужой покупке")
+    return purchase
 
 
 # Межсервисные интерфейсы (/internal)
@@ -121,3 +181,12 @@ def get_internal_product(id: str, db: Session = Depends(get_db)):
     """Межсервисный запрос наименования товара для stats-service (отчёты по обращениям)"""
     facade = CatalogServiceFacade(db)
     return facade.get_internal_product(id)
+
+
+@internal_router.get("/logs")
+def get_internal_logs(
+    level: Optional[str] = Query(None, description="Фильтр по уровню: INFO, WARNING, ERROR"),
+    limit: int = Query(100, ge=1, le=500),
+):
+    """Чтение последних записей лога catalog-service для администратора"""
+    return {"service": "catalog-service", "entries": _read_service_logs("catalog-service", Path("logs"), level, limit)}

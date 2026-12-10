@@ -72,3 +72,17 @@ class InternalProductOut(BaseModel):
     warranty_months: int
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditLogOut(BaseModel):
+    """Запись протокола аудита справочника товаров"""
+    id: str
+    entity: str
+    entity_id: str
+    action: str
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+    changed_by: Optional[str] = None
+    changed_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

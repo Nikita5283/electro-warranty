@@ -1,3 +1,5 @@
+from datetime import datetime
+from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -14,5 +16,18 @@ class CellOut(BaseModel):
     code: str
     status: str
     request_id: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuditLogOut(BaseModel):
+    id: str
+    entity: str
+    entity_id: str
+    action: str
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+    changed_by: Optional[str] = None
+    changed_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

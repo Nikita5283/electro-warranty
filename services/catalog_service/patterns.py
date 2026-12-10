@@ -15,6 +15,13 @@ from schemas import ProductCreateSchema, ProductUpdateSchema, PurchaseOut, Inter
 logger = logging.getLogger("catalog-service")
 
 
+def ensure_utc(dt: datetime) -> datetime:
+    """Приводит datetime к UTC (SQLite возвращает naive datetime)"""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 # Порождающий паттерн №1: Singleton (Одиночка)
 # Гарантирует единственный экземпляр конфигурации микросервиса каталога в памяти
 class CatalogConfigSingleton:
@@ -109,8 +116,15 @@ class CatalogServiceFacade:
 
     # Товары каталога
 
-    def list_products(self, category: Optional[str] = None, search: Optional[str] = None) -> List[ProductModel]:
-        stmt = select(ProductModel).where(ProductModel.is_active == True)
+    def list_products(
+        self,
+        category: Optional[str] = None,
+        search: Optional[str] = None,
+        include_inactive: bool = False,
+    ) -> List[ProductModel]:
+        stmt = select(ProductModel)
+        if not include_inactive:
+            stmt = stmt.where(ProductModel.is_active == True)
         if category:
             stmt = stmt.where(ProductModel.category == category)
         if search:
@@ -121,12 +135,14 @@ class CatalogServiceFacade:
     def get_product(self, product_id: str) -> ProductModel:
         product = self.db.get(ProductModel, product_id)
         if not product or not product.is_active:
+            logger.warning(f"Товар не найден или неактивен: id={product_id}")
             raise HTTPException(status_code=404, detail=f"Товар с id '{product_id}' не найден")
         return product
 
     def create_product(self, payload: ProductCreateSchema, user_id: Optional[str] = None) -> ProductModel:
         product_id = payload.id.strip().upper() if payload.id else generate_short_id()
         if self.db.get(ProductModel, product_id):
+            logger.warning(f"Отказ в создании товара: дубликат id={product_id}")
             raise HTTPException(status_code=409, detail=f"Товар с id '{product_id}' уже существует")
 
         product = ProductModel(
@@ -153,6 +169,7 @@ class CatalogServiceFacade:
     def update_product(self, product_id: str, payload: ProductUpdateSchema, user_id: Optional[str] = None) -> ProductModel:
         product = self.db.get(ProductModel, product_id)
         if not product:
+            logger.warning(f"Товар для обновления не найден: id={product_id}")
             raise HTTPException(status_code=404, detail=f"Товар с id '{product_id}' не найден")
 
         old_val = f"{product.name} ({product.price} руб., active={product.is_active})"
@@ -179,6 +196,32 @@ class CatalogServiceFacade:
         self.db.commit()
         self.db.refresh(product)
         return product
+
+    def delete_product(self, product_id: str, user_id: Optional[str] = None) -> ProductModel:
+        product = self.db.get(ProductModel, product_id)
+        if not product:
+            logger.warning(f"Товар для удаления не найден: id={product_id}")
+            raise HTTPException(status_code=404, detail=f"Товар с id '{product_id}' не найден")
+
+        old_val = f"{product.name} ({product.price} руб., active={product.is_active})"
+        product.is_active = False
+        new_val = f"{product.name} ({product.price} руб., active=False)"
+        self.audit.notify(AuditEvent(
+            entity="product",
+            entity_id=product.id,
+            action="DELETE",
+            old_value=old_val,
+            new_value=new_val,
+            changed_by=user_id,
+        ))
+        self.db.commit()
+        self.db.refresh(product)
+        return product
+
+    def list_audit_logs(self, limit: int = 100) -> List[AuditLogModel]:
+        safe_limit = max(1, min(limit, 500))
+        stmt = select(AuditLogModel).order_by(AuditLogModel.changed_at.desc()).limit(safe_limit)
+        return list(self.db.scalars(stmt).all())
 
     # Покупки клиентов
 
@@ -222,7 +265,7 @@ class CatalogServiceFacade:
         result = []
         for p in purchases:
             # Сравниваем даты для определения валидности гарантии
-            is_valid = p.warranty_until >= now
+            is_valid = ensure_utc(p.warranty_until) >= now
             result.append(PurchaseOut(
                 id=p.id,
                 product_id=p.product_id,
@@ -244,6 +287,7 @@ class CatalogServiceFacade:
         )
         purchase = self.db.scalar(stmt)
         if not purchase:
+            logger.warning(f"Покупка не найдена: id={purchase_id}")
             raise HTTPException(status_code=404, detail=f"Покупка с id '{purchase_id}' не найдена")
 
         now = utc_now()
@@ -254,7 +298,7 @@ class CatalogServiceFacade:
             serial_number=purchase.serial_number,
             purchase_date=purchase.purchase_date,
             warranty_until=purchase.warranty_until,
-            is_warranty_valid=purchase.warranty_until >= now,
+            is_warranty_valid=ensure_utc(purchase.warranty_until) >= now,
             product_name=purchase.product.name if purchase.product else None,
             product_category=purchase.product.category if purchase.product else None,
         )
@@ -269,6 +313,7 @@ class CatalogServiceFacade:
         )
         purchase = self.db.scalar(stmt)
         if not purchase:
+            logger.warning(f"Покупка для request-service не найдена: id={purchase_id}")
             raise HTTPException(status_code=404, detail="Покупка не найдена")
 
         return InternalPurchaseOut(
@@ -284,6 +329,7 @@ class CatalogServiceFacade:
     def get_internal_product(self, product_id: str) -> InternalProductOut:
         product = self.db.get(ProductModel, product_id)
         if not product:
+            logger.warning(f"Товар для stats-service не найден: id={product_id}")
             raise HTTPException(status_code=404, detail="Товар не найден")
 
         return InternalProductOut(

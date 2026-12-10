@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from database import Base, engine, get_db
 from patterns import CatalogServiceFacade
-from routers import products_router, purchases_router, internal_router
+from routers import products_router, purchases_router, audit_router, internal_router
 
 # Настройка логирования
 os.makedirs("logs", exist_ok=True)
@@ -76,4 +76,5 @@ def health_check(db: Session = Depends(get_db)):
 # Подключение маршрутов
 app.include_router(products_router)
 app.include_router(purchases_router)
+app.include_router(audit_router)
 app.include_router(internal_router)

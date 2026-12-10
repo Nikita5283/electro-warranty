@@ -209,3 +209,24 @@ class LockerServiceFacade:
             self.db.commit()
             self.db.refresh(cell)
         return cell
+
+    def delete_cell(self, code: str, user_id: Optional[str]) -> dict:
+        cell = self._get_cell(code, for_update=True)
+        if cell.status == OCCUPIED:
+            logger.warning(f"Отказ в удалении ячейки {code}: ячейка занята")
+            raise HTTPException(status_code=409, detail=f"Нельзя удалить занятую ячейку {code}")
+        if cell.assignments:
+            logger.warning(f"Отказ в удалении ячейки {code}: есть история назначений")
+            raise HTTPException(status_code=409, detail=f"Нельзя удалить ячейку {code} с историей назначений")
+        old_status = cell.status
+        cell_id = cell.id
+        cell.status = "DELETED"
+        self._notify_observers(CellEvent("delete", cell, old_status, user_id=user_id))
+        self.db.delete(cell)
+        self.db.commit()
+        return {"deleted": True, "id": cell_id, "code": code}
+
+    def list_audit_logs(self, limit: int = 100) -> List[AuditLogModel]:
+        safe_limit = max(1, min(limit, 500))
+        stmt = select(AuditLogModel).order_by(AuditLogModel.changed_at.desc()).limit(safe_limit)
+        return list(self.db.scalars(stmt).all())
