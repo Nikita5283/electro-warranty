@@ -12,6 +12,7 @@
 | [request-service](services/request_service/README.md) | 8003 | Гарантийные заявки и история статусов | готов |
 | [locker-service](services/locker_service/README.md) | 8004 | Ячейки постамата | готов |
 | [stats-service](services/stats_service/README.md) | 8005 | Статистика и отчёты для руководителя | готов |
+| [frontend](services/frontend_service/README.md) | 8080 | Веб-кабинеты клиента, сотрудника, руководителя и администратора | готов |
 | [panel](services/panel_service/README.md) | 9000 | Панель разработчика: схема проекта, статусы, ручки, таблицы | готов |
 
 Все внешние запросы идут через gateway (`http://127.0.0.1:8000`). Методы `/internal/*` используются только для общения сервисов между собой.
@@ -21,6 +22,7 @@
 ```
 services/
   catalog_service/   каталог товаров и покупки
+  frontend_service/  веб-кабинеты пользователей
   gateway_service/   API Gateway
   locker_service/    ячейки постамата
   panel_service/     панель разработчика
@@ -30,28 +32,69 @@ services/
 requirements.txt     общие зависимости
 ```
 
-## Быстрый старт
+## Запуск без Docker
 
-1. Создать виртуальное окружение и установить зависимости [request-service](services/request_service/README.md).
-2. Запустить нужные сервисы, каждый в своём терминале, на своём порту.
-3. Отправлять запросы на gateway (порт 8000) или смотреть всё в панели (порт 9000).
+### 1. Клонирование репозитория
 
-## Запуск всей системы
+```bash
+git clone https://github.com/Nikita5283/electro-warranty.git
+cd electro-warranty
+```
 
-Все сервисы упакованы в Docker и запускаются одной командой:
+### 2. Создание и активация виртуального окружения
+
+**Linux / macOS:**
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  ```
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+**Windows (cmd):**
+```cmd
+python -m venv .venv
+.venv\Scripts\activate.bat
+```
+
+### 3. Установка зависимостей
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Запуск всех сервисов
+```bash
+python run_local.py
+```
+Или каждый сервис в своём терминале на своём порту
+
+
+## Запуск через Docker
+
+### Запуск:
 
 ```bash
 docker compose up --build
 ```
 
-Запуск в фоновом режиме:
+### Запуск в фоновом режиме:
 
 ```bash
 docker compose up --build -d
 ```
 
-### Доступ к сервисам после запуска:
+### Остановка системы:
 
+```bash
+docker compose down
+```
+
+## Доступ к сервисам после запуска:
+
+- **Веб-кабинеты (Frontend):** [http://localhost:8080](http://localhost:8080)
 - **Панель разработчика:** [http://localhost:9000](http://localhost:9000)
 - **API Gateway:** [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 - **Users Service (Swagger UI):** [http://localhost:8001/docs](http://localhost:8001/docs)
@@ -60,11 +103,7 @@ docker compose up --build -d
 - **Locker Service (Swagger UI):** [http://localhost:8004/docs](http://localhost:8004/docs)
 - **Stats Service (Swagger UI):** [http://localhost:8005/docs](http://localhost:8005/docs)
 
-### Остановка системы:
 
-```bash
-docker compose down
-```
 
 ## Команда
 

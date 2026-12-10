@@ -1,37 +1,11 @@
-## Запуск микросервиса request_service
+# Request Service
 
-### 1. Клонирование репозитория
+Микросервис управления гарантийными заявками на обслуживание электротоваров (порт `8003`).  
+При создании заявки проверяет владельца покупки и срок гарантии в `catalog-service`, ведёт заявку строго по регламентированным статусам:  
+`принят` -> `товар принят в сервис` -> `товар на обслуживании` -> `товар обслужен` -> `товар выдан покупателю`  
+протоколирует изменения в `status_history`, бронирует и освобождает ячейки постамата через `locker-service`, а при закрытии уведомляет `stats-service`.
 
-```bash
-git clone https://github.com/Nikita5283/electro-warranty.git
-cd electro-warranty
-```
-
-### 2. Создание и активация виртуального окружения
-
-**Linux / macOS:**
-  ```bash
-  python3 -m venv .venv
-  source .venv/bin/activate
-  ```
-**Windows (PowerShell):**
-  ```powershell
-  python -m venv .venv
-  .venv\Scripts\Activate.ps1
-  ```
-**Windows (cmd):**
-  ```cmd
-  python -m venv .venv
-  .venv\Scripts\activate.bat
-  ```
-
-### 3. Установка зависимостей
-
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Запуск микросервиса
+## Запуск
 
 ```bash
 cd services/request_service
@@ -42,6 +16,21 @@ uvicorn main:app --reload --port 8003
 * **Интерактивная документация Swagger UI:** [http://127.0.0.1:8003/docs](http://127.0.0.1:8003/docs)
 * **Альтернативная документация ReDoc:** [http://127.0.0.1:8003/redoc](http://127.0.0.1:8003/redoc)
 * **Проверка состояния сервиса (Health Check):** [http://127.0.0.1:8003/health](http://127.0.0.1:8003/health)
+
+## Основные возможности и эндпоинты
+- `GET /health` - проверка доступности сервиса и БД `requests_db`
+- `GET /api/v1/requests/statuses` - справочник статусов жизненного цикла заявки
+- `POST /api/v1/requests` - создание заявки клиентом с проверкой гарантии
+- `GET /api/v1/requests` - список заявок с фильтрацией по `status` и `client_id`
+- `GET /api/v1/requests/{request_id}` - карточка заявки и история статусов (`StatusHistory`)
+- `POST /api/v1/requests/{request_id}/assign` - взятие заявки в работу сотрудником
+- `POST /api/v1/requests/{request_id}/status` - последовательный перевод статуса и работа с ячейкой постамата
+- `GET /internal/logs` - чтение последних записей лога сервиса (для администратора)
+
+## Переменные окружения и данные
+- `DATABASE_URL` (по умолчанию `sqlite:///./requests.db`), `USE_MOCKS` (`true`/`false`), `CATALOG_SERVICE_URL`, `LOCKER_SERVICE_URL`, `STATS_SERVICE_URL`.
+- Таблицы БД: `service_request` (заявки) и `status_history` (история статусов). Подробнее о паттернах - в [patterns.md](patterns.md).
+- Unit-тесты: `python -m pytest tests`
 
 ---
 
