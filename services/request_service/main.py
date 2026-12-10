@@ -2,8 +2,10 @@ import os
 import logging
 from logging.handlers import TimedRotatingFileHandler
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
 
-from fastapi import FastAPI, Depends, Request, HTTPException
+from fastapi import FastAPI, Depends, Request, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -73,3 +75,35 @@ def health_check(db: Session = Depends(get_db)):
 
 # Подключение роутера гарантийных заявок
 app.include_router(requests_router)
+
+
+@app.get("/internal/logs", tags=["Internal"])
+def get_internal_logs(
+    level: Optional[str] = Query(None, description="Фильтр по уровню: INFO, WARNING, ERROR"),
+    limit: int = Query(100, ge=1, le=500),
+):
+    """Чтение последних записей лога request-service для администратора"""
+    logs_dir = Path("logs")
+    if not logs_dir.exists():
+        return {"service": "request-service", "entries": []}
+    files = sorted(logs_dir.glob("*.log*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    entries = []
+    target_level = level.upper() if level else None
+    safe_limit = max(1, min(limit, 500))
+    for path in files:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in reversed(lines):
+            parts = line.split(" | ", 2)
+            if len(parts) == 3:
+                ts, lvl, msg = parts[0].strip(), parts[1].strip().upper(), parts[2].strip()
+            else:
+                ts, lvl, msg = "", "INFO", line.strip()
+            if target_level and lvl != target_level:
+                continue
+            entries.append({"service": "request-service", "timestamp": ts, "level": lvl, "message": msg})
+            if len(entries) >= safe_limit:
+                return {"service": "request-service", "entries": entries}
+    return {"service": "request-service", "entries": entries}

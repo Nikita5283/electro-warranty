@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from database import engine, get_db, Base
 from patterns import StatsServiceFacade
-from routers import stats_router
+from routers import stats_router, internal_router
 
 # Настройка логирования
 os.makedirs("logs", exist_ok=True)
@@ -79,3 +79,4 @@ def health_check(db: Session = Depends(get_db)):
 
 # Подключение маршрутов
 app.include_router(stats_router)
+app.include_router(internal_router)

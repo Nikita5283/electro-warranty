@@ -222,6 +222,9 @@ class RequestServiceFacade:
 
     async def assign_employee(self, request_id: str, employee_id: str) -> ServiceRequestModel:
         req = self.get_request(request_id)
+        if req.status == "товар выдан покупателю":
+            logger.warning(f"Отказ в назначении сотрудника на закрытую заявку {request_id}")
+            raise HTTPException(status_code=422, detail="Нельзя назначить сотрудника на уже закрытую заявку")
         req.employee_id = employee_id
         await self._notify_observers(req, comment=f"Заявка взята в работу сотрудником {employee_id}")
         self.db.commit()

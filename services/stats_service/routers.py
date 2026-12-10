@@ -1,3 +1,5 @@
+import logging
+from pathlib import Path
 from typing import Optional, Union
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
@@ -14,7 +16,9 @@ from schemas import (
     StatsProductsOut,
 )
 
+logger = logging.getLogger("stats-service")
 stats_router = APIRouter(prefix="/api/v1/stats", tags=["Statistics"])
+internal_router = APIRouter(prefix="/internal", tags=["Internal"])
 
 
 def create_csv_response(csv_text: str, filename: str) -> Response:
@@ -96,3 +100,49 @@ def get_products_stats(
         return create_csv_response(csv_content, "stats_products.csv")
 
     return JsonReportFormatter().format_products(data)
+
+
+@internal_router.post("/requests/{request_id}/close")
+def notify_request_closed(request_id: str):
+    """Уведомление от request-service о закрытии заявки (статистика читается из общей БД)"""
+    logger.info(f"Получено уведомление о закрытии заявки request_id={request_id}")
+    return {"status": "accepted", "request_id": request_id}
+
+
+@internal_router.post("/events")
+def notify_event(payload: dict):
+    """Универсальный приёмник событий от request-service"""
+    logger.info(f"Получено событие от request-service: {payload}")
+    return {"status": "accepted"}
+
+
+@internal_router.get("/logs")
+def get_internal_logs(
+    level: Optional[str] = Query(None, description="Фильтр по уровню: INFO, WARNING, ERROR"),
+    limit: int = Query(100, ge=1, le=500),
+):
+    """Чтение последних записей лога stats-service для администратора"""
+    logs_dir = Path("logs")
+    if not logs_dir.exists():
+        return {"service": "stats-service", "entries": []}
+    files = sorted(logs_dir.glob("*.log*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    entries = []
+    target_level = level.upper() if level else None
+    safe_limit = max(1, min(limit, 500))
+    for path in files:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in reversed(lines):
+            parts = line.split(" | ", 2)
+            if len(parts) == 3:
+                ts, lvl, msg = parts[0].strip(), parts[1].strip().upper(), parts[2].strip()
+            else:
+                ts, lvl, msg = "", "INFO", line.strip()
+            if target_level and lvl != target_level:
+                continue
+            entries.append({"service": "stats-service", "timestamp": ts, "level": lvl, "message": msg})
+            if len(entries) >= safe_limit:
+                return {"service": "stats-service", "entries": entries}
+    return {"service": "stats-service", "entries": entries}

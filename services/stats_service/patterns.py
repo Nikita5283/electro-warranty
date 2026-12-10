@@ -22,6 +22,15 @@ from schemas import (
 logger = logging.getLogger("stats-service")
 
 
+def ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Приводит datetime к UTC для безопасного сравнения/вычитания"""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def parse_date(date_str: Optional[str], default: Optional[datetime] = None) -> Optional[datetime]:
     if not date_str:
         return default
@@ -131,7 +140,7 @@ class StatsServiceFacade:
 
             dur_hours = None
             if req.closed_at and req.created_at:
-                delta = req.closed_at - req.created_at
+                delta = ensure_utc(req.closed_at) - ensure_utc(req.created_at)
                 dur_hours = max(0.0, delta.total_seconds() / 3600.0)
                 durations_hours.append(dur_hours)
 
@@ -175,7 +184,7 @@ class StatsServiceFacade:
                     emp_completed[emp_id] = []
                 dur_hours = 0.0
                 if req.closed_at and req.created_at:
-                    delta = req.closed_at - req.created_at
+                    delta = ensure_utc(req.closed_at) - ensure_utc(req.created_at)
                     dur_hours = max(0.0, delta.total_seconds() / 3600.0)
                 emp_completed[emp_id].append(dur_hours)
             else:

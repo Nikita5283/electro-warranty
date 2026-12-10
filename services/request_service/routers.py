@@ -44,10 +44,18 @@ def list_requests(
 
 
 @router.get("/{request_id}", response_model=ServiceRequestOut)
-def get_request(request_id: str, db: Session = Depends(get_db)):
+def get_request(
+    request_id: str,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
     """Получение карточки заявки вместе с историей статусов StatusHistory"""
     facade = RequestServiceFacade(db)
-    return facade.get_request(request_id)
+    req = facade.get_request(request_id)
+    if x_user_role == "CLIENT" and x_user_id and req.client_id != x_user_id:
+        raise HTTPException(status_code=403, detail="Нет доступа к чужой заявке")
+    return req
 
 
 @router.post("/{request_id}/assign", response_model=ServiceRequestOut)
