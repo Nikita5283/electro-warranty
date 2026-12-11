@@ -1,3 +1,9 @@
+"""Unit-тесты stats-service.
+
+Разбор дат, Adapter внешних сервисов с кешем, форматеры отчётов
+(Strategy, JSON/CSV) и Facade статистики с изоляцией от БД и HTTP.
+"""
+
 import importlib
 import os
 import sys

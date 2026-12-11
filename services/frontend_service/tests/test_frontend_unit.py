@@ -1,3 +1,9 @@
+"""Unit-тесты frontend-service.
+
+Health, динамический config.js (hostname/порт gateway, override URL)
+и выдача SPA с кабинетами.
+"""
+
 import importlib
 import os
 import sys

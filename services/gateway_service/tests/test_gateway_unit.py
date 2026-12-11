@@ -1,3 +1,9 @@
+"""Unit-тесты gateway-service.
+
+Таблица маршрутизации, auth-клиенты (mock/real) и Proxy, цепочка
+обработчиков (CoR) и Facade проксирования с изоляцией сети.
+"""
+
 import importlib
 import os
 import sys

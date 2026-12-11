@@ -1,3 +1,9 @@
+"""Unit-тесты catalog-service.
+
+Strategy/Factory (гарантия, серийники), граничная валидация схем
+и CatalogServiceFacade/роутер с моком БД.
+"""
+
 import importlib
 import os
 import sys

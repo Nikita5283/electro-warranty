@@ -1,10 +1,3 @@
-"""Интеграционные тесты catalog-service.
-
-Проверяют HTTP API каталога и покупок на временной SQLite БД: health,
-список/получение/создание товаров, покупки и internal-эндпоинты
-для request/stats сервисов.
-"""
-
 import os
 import sys
 from pathlib import Path
@@ -19,13 +12,6 @@ if str(SERVICE_DIR) not in sys.path:
 
 @pytest.fixture(scope="module")
 def client():
-    """Поднимает catalog-service на временной БД с сидом каталога.
-
-    Перед импортом сбрасывает локальные модули (main/database/...) из
-    sys.modules, иначе при запуске всего набора из корня `from main
-    import app` может вернуть приложение другого сервиса; после
-    тестов модули и sys.path восстанавливаются.
-    """
     local_modules = ["main", "database", "models", "patterns", "schemas", "routers"]
     prev_sys_path = list(sys.path)
     prev_modules = {name: sys.modules.get(name) for name in local_modules}
@@ -62,7 +48,6 @@ def client():
 
 
 def test_health_check(client):
-    """GET /health возвращает статус ok и имя сервиса."""
     response = client.get("/health")
     assert response.status_code == 200
     data = response.json()
@@ -71,7 +56,6 @@ def test_health_check(client):
 
 
 def test_list_products(client):
-    """Список товаров содержит сид каталога (>= 6 шт., включая Galaxy S24)."""
     response = client.get("/api/v1/products")
     assert response.status_code == 200
     products = response.json()
@@ -81,7 +65,6 @@ def test_list_products(client):
 
 
 def test_get_product_by_id(client):
-    """Карточка товара PROD0001: категория и гарантийный срок из сида."""
     response = client.get("/api/v1/products/PROD0001")
     assert response.status_code == 200
     prod = response.json()
@@ -91,13 +74,11 @@ def test_get_product_by_id(client):
 
 
 def test_get_product_not_found(client):
-    """Несуществующий товар возвращает 404."""
     response = client.get("/api/v1/products/NONEXIST")
     assert response.status_code == 404
 
 
 def test_create_and_update_product(client):
-    """Создание (201) и обновление цены товара админом."""
     # Создание нового товара
     create_resp = client.post(
         "/api/v1/products",
@@ -126,7 +107,6 @@ def test_create_and_update_product(client):
 
 
 def test_buy_product(client):
-    """Покупка товара: 201, серийный номер и действующая гарантия."""
     # Покупка товара клиентом USER0001
     resp = client.post(
         "/api/v1/purchases",
@@ -142,13 +122,11 @@ def test_buy_product(client):
 
 
 def test_get_purchases_without_client_id_fails(client):
-    """Покупка без заголовка X-User-Id отклоняется с 400."""
     resp = client.post("/api/v1/purchases", json={"product_id": "PROD0001"})
     assert resp.status_code == 400
 
 
 def test_list_client_purchases(client):
-    """Покупки клиента содержат и действующие, и просроченные гарантии."""
     resp = client.get("/api/v1/purchases", headers={"X-User-Id": "USER0001"})
     assert resp.status_code == 200
     purchases = resp.json()
@@ -160,7 +138,6 @@ def test_list_client_purchases(client):
 
 
 def test_internal_purchase_for_requests(client):
-    """Internal purchase для request-service: клиент, товар, гарантия, название."""
     resp = client.get("/internal/purchases/PUR00001")
     assert resp.status_code == 200
     data = resp.json()
@@ -171,7 +148,6 @@ def test_internal_purchase_for_requests(client):
 
 
 def test_internal_product_for_stats(client):
-    """Internal product для stats-service: карточка PROD0001."""
     resp = client.get("/internal/products/PROD0001")
     assert resp.status_code == 200
     data = resp.json()

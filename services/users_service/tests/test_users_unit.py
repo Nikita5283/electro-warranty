@@ -1,3 +1,9 @@
+"""Unit-тесты users-service.
+
+Хеширование паролей, JWT-провайдер, CoR валидации и схем,
+Facade пользователей с моком БД.
+"""
+
 import hashlib
 import hmac
 import importlib

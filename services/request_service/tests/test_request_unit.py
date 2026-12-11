@@ -1,3 +1,9 @@
+"""Unit-тесты request-service.
+
+Хелперы и схемы, Adapter данных покупки, CoR проверки гарантии,
+State жизненного цикла заявки, клиенты/Proxy и Observer/Facade.
+"""
+
 import asyncio
 import importlib
 import os

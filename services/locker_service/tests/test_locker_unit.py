@@ -1,3 +1,9 @@
+"""Unit-тесты locker-service.
+
+Singleton-конфиг и схемы, паттерн State для ячеек, Observer/Facade
+с моком БД.
+"""
+
 import importlib
 import os
 import sys
