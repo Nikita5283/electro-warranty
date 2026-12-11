@@ -1,9 +1,3 @@
-"""Unit-тесты catalog-service.
-
-Strategy/Factory (гарантия, серийники), граничная валидация схем
-и CatalogServiceFacade/роутер с моком БД.
-"""
-
 import importlib
 import os
 import sys
@@ -53,6 +47,7 @@ class TestWarrantyAndSerialFactory(unittest.TestCase):
     """Тесты Strategy, Factory и ensure_utc в catalog_service."""
 
     def test_ensure_utc_attaches_utc_to_naive_datetime(self):
+        """Даём naive datetime 2026-06-01 12:00, вызываем ensure_utc, ждём tzinfo=timezone.utc."""
         # Arrange
         naive = datetime(2026, 6, 1, 12, 0, 0)
 
@@ -63,6 +58,7 @@ class TestWarrantyAndSerialFactory(unittest.TestCase):
         self.assertEqual(aware.tzinfo, timezone.utc)
 
     def test_warranty_calculator_zero_and_positive_months(self):
+        """Старт 2026-01-01 UTC: срок 0 мес даёт ту же дату, 12 мес — конец ровно через 365 дней."""
         # Arrange
         calc = cat_patterns.StandardCalendarWarrantyCalculator()
         start = datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc)
@@ -76,6 +72,7 @@ class TestWarrantyAndSerialFactory(unittest.TestCase):
         self.assertEqual((end_year - start).days, 365)
 
     def test_serial_factory_known_and_unknown_category(self):
+        """Генерируем серийники для «Смартфоны», «Прочее» и пустой: ждём префиксы SN-PHN- и SN-DEV-."""
         # Act
         phone_sn = cat_patterns.SerialNumberFactory.generate("Смартфоны")
         unknown_sn = cat_patterns.SerialNumberFactory.generate("Прочее")
@@ -87,6 +84,7 @@ class TestWarrantyAndSerialFactory(unittest.TestCase):
         self.assertTrue(empty_sn.startswith("SN-DEV-"))
 
     def test_product_create_schema_boundary_values(self):
+        """Собираем ProductCreateSchema с price=0 и warranty_months=121, ждём ValidationError в обоих."""
         # Act & Assert: граничные значения 0 и 121 отклоняются
         with self.assertRaises(ValidationError):
             cat_schemas.ProductCreateSchema(name="A", category="B", price=0, warranty_months=12)
@@ -98,6 +96,7 @@ class TestCatalogFacadeUnit(unittest.TestCase):
     """Тесты CatalogServiceFacade и роутера с моком БД."""
 
     def test_get_product_inactive_raises_404(self):
+        """Мок БД MagicMock возвращает неактивный ProductModel P1, facade.get_product ждёт 404."""
         # Arrange
         mock_db = MagicMock()
         mock_db.get.return_value = cat_models.ProductModel(
@@ -111,6 +110,7 @@ class TestCatalogFacadeUnit(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 404)
 
     def test_create_product_duplicate_raises_409(self):
+        """Мок БД уже имеет PROD0001, facade.create_product с тем же id ждёт 409 и без вызова commit."""
         # Arrange
         mock_db = MagicMock()
         mock_db.get.return_value = cat_models.ProductModel(
@@ -128,6 +128,7 @@ class TestCatalogFacadeUnit(unittest.TestCase):
         mock_db.commit.assert_not_called()
 
     def test_delete_product_marks_inactive_and_writes_audit_log(self):
+        """Мок БД с активным PROD0010: delete_product ставит is_active=False, пишет аудит DELETE, commit."""
         # Arrange
         prod = cat_models.ProductModel(
             id="PROD0010", name="Лампа", category="Дом", price=990.0, warranty_months=12, is_active=True
@@ -148,6 +149,7 @@ class TestCatalogFacadeUnit(unittest.TestCase):
         mock_db.commit.assert_called_once()
 
     def test_get_purchase_handles_naive_warranty_until_from_sqlite(self):
+        """Мок БД scalar возвращает покупку с naive warranty_until (+30 дней): get_purchase даёт is_warranty_valid=True."""
         # Arrange: naive datetime (как возвращает SQLite) не должен вызывать TypeError
         naive_future = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=30)
         purchase = cat_models.PurchaseModel(
@@ -172,6 +174,7 @@ class TestCatalogFacadeUnit(unittest.TestCase):
         self.assertTrue(out.is_warranty_valid)
 
     def test_router_get_purchase_by_id_forbids_other_client_with_403(self):
+        """Мок БД scalar: покупка USER0001, роутер get_purchase_by_id для USER9999 CLIENT ждёт 403."""
         # Arrange
         naive_future = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=30)
         purchase = cat_models.PurchaseModel(

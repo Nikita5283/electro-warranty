@@ -1,9 +1,3 @@
-"""Unit-тесты users-service.
-
-Хеширование паролей, JWT-провайдер, CoR валидации и схем,
-Facade пользователей с моком БД.
-"""
-
 import hashlib
 import hmac
 import importlib
@@ -55,6 +49,7 @@ class TestPasswordHasher(unittest.TestCase):
     """Тесты хеширования и проверки паролей (PasswordHasher)."""
 
     def test_hash_and_verify_valid_password_returns_true(self):
+        """Хешируем 'secret123', проверяем verify тем же паролем — True и префикс pbkdf2."""
         # Arrange
         hashed = usr_patterns.PasswordHasher.hash_password("secret123")
 
@@ -66,6 +61,7 @@ class TestPasswordHasher(unittest.TestCase):
         self.assertTrue(is_valid)
 
     def test_hash_password_uses_random_salt_each_time(self):
+        """Хешируем 'same_pass' дважды, проверяем, что хеши разные из-за случайной соли."""
         # Act
         hash1 = usr_patterns.PasswordHasher.hash_password("same_pass")
         hash2 = usr_patterns.PasswordHasher.hash_password("same_pass")
@@ -74,6 +70,7 @@ class TestPasswordHasher(unittest.TestCase):
         self.assertNotEqual(hash1, hash2)
 
     def test_verify_wrong_password_returns_false(self):
+        """Хешируем 'secret123', verify паролем 'wrong' — проверяем False."""
         # Arrange
         hashed = usr_patterns.PasswordHasher.hash_password("secret123")
 
@@ -84,6 +81,7 @@ class TestPasswordHasher(unittest.TestCase):
         self.assertFalse(is_valid)
 
     def test_verify_empty_password_against_nonempty_hash_returns_false(self):
+        """Хешируем 'secret123', verify пустым паролем — проверяем False."""
         # Arrange
         hashed = usr_patterns.PasswordHasher.hash_password("secret123")
 
@@ -94,6 +92,7 @@ class TestPasswordHasher(unittest.TestCase):
         self.assertFalse(is_valid)
 
     def test_verify_empty_stored_hash_returns_false(self):
+        """Verify 'secret123' против пустого сохранённого хеша — проверяем False."""
         # Act
         is_valid = usr_patterns.PasswordHasher.verify_password("secret123", "")
 
@@ -101,6 +100,7 @@ class TestPasswordHasher(unittest.TestCase):
         self.assertFalse(is_valid)
 
     def test_verify_wrong_algorithm_prefix_returns_false(self):
+        """Verify против хеша 'bcrypt$...' — проверяем False из-за неверного префикса."""
         # Act
         is_valid = usr_patterns.PasswordHasher.verify_password("secret", "bcrypt$100$salt$hash")
 
@@ -108,6 +108,7 @@ class TestPasswordHasher(unittest.TestCase):
         self.assertFalse(is_valid)
 
     def test_verify_non_numeric_iterations_handles_exception_and_returns_false(self):
+        """Verify против хеша с iterations 'abc' — проверяем False без исключения."""
         # Act
         is_valid = usr_patterns.PasswordHasher.verify_password("secret", "pbkdf2_sha256$abc$salt$hash")
 
@@ -119,12 +120,15 @@ class TestJwtTokenProvider(unittest.TestCase):
     """Тесты генерации и верификации JWT-токенов (JwtTokenProvider)."""
 
     def setUp(self):
+        """Сбрасываем синглтон UsersConfigSingleton._instance перед каждым тестом."""
         usr_patterns.UsersConfigSingleton._instance = None
 
     def tearDown(self):
+        """Сбрасываем синглтон UsersConfigSingleton._instance после каждого теста."""
         usr_patterns.UsersConfigSingleton._instance = None
 
     def test_create_and_verify_token_roundtrip_returns_claims(self):
+        """Создаём токен USER0010/CLIENT, verify_token — проверяем sub, role и email."""
         # Arrange
         token = usr_patterns.JwtTokenProvider.create_token("USER0010", "CLIENT", "u@example.com")
 
@@ -137,6 +141,7 @@ class TestJwtTokenProvider(unittest.TestCase):
         self.assertEqual(payload["email"], "u@example.com")
 
     def test_verify_mock_token_with_whitespace_and_uppercase_succeeds(self):
+        """Verify токен '  ADMIN  ', проверяем моковый payload ADM00001/ADMIN."""
         # Act
         payload = usr_patterns.JwtTokenProvider.verify_token("  ADMIN  ")
 
@@ -145,18 +150,21 @@ class TestJwtTokenProvider(unittest.TestCase):
         self.assertEqual(payload["role"], "ADMIN")
 
     def test_verify_empty_token_raises_401(self):
+        """Verify пустой токен '', проверяем HTTPException со статусом 401."""
         # Act & Assert
         with self.assertRaises(HTTPException) as ctx:
             usr_patterns.JwtTokenProvider.verify_token("")
         self.assertEqual(ctx.exception.status_code, 401)
 
     def test_verify_malformed_segment_count_raises_401(self):
+        """Verify токен 'only.two' из 2 частей, проверяем HTTPException 401."""
         # Act & Assert
         with self.assertRaises(HTTPException) as ctx:
             usr_patterns.JwtTokenProvider.verify_token("only.two")
         self.assertEqual(ctx.exception.status_code, 401)
 
     def test_verify_tampered_signature_raises_401(self):
+        """Создаём токен, портим первый символ подписи, verify — проверяем 401."""
         # Arrange
         token = usr_patterns.JwtTokenProvider.create_token("USER0010", "CLIENT", "u@example.com")
         header, payload, sig = token.split(".")
@@ -168,6 +176,7 @@ class TestJwtTokenProvider(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 401)
 
     def test_verify_corrupted_json_payload_with_valid_signature_raises_401(self):
+        """Собираем токен с битым JSON и валидной подписью HMAC, verify — ждём 401."""
         # Arrange
         config = usr_patterns.UsersConfigSingleton()
         h_b64 = usr_patterns.JwtTokenProvider._b64url_encode(b'{"alg":"HS256","typ":"JWT"}')
@@ -182,6 +191,7 @@ class TestJwtTokenProvider(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 401)
 
     def test_verify_expired_token_raises_401(self):
+        """Собираем токен с exp 10 сек назад и подписью, verify — ждём 401 и 'истёк'."""
         # Arrange: срок действия истёк 10 секунд назад
         config = usr_patterns.UsersConfigSingleton()
         expired_ts = int((datetime.now(timezone.utc) - timedelta(seconds=10)).timestamp())
@@ -204,6 +214,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
     """Тесты паттерна Chain of Responsibility и граничной валидации схем users_service."""
 
     def setUp(self):
+        """Собираем цепочку Email→Password→Role хендлеров для каждого теста."""
         self.chain = usr_patterns.EmailUniquenessHandler(
             next_handler=usr_patterns.PasswordComplexityHandler(
                 next_handler=usr_patterns.RoleValidationHandler()
@@ -211,6 +222,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         )
 
     def test_chain_valid_registration_data_passes(self):
+        """Мокаем БД scalar=None, валидные данные с паролем 4 символа — цепочка проходит."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -221,6 +233,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         mock_db.scalar.assert_called_once()
 
     def test_email_handler_whitespace_only_raises_422_without_db_query(self):
+        """Мокаем БД, email из пробелов — проверяем 422 и что БД не запрашивали."""
         # Arrange
         mock_db = MagicMock()
         data = {"email": "   ", "password": "validpassword", "role": "CLIENT"}
@@ -232,6 +245,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         mock_db.scalar.assert_not_called()
 
     def test_email_handler_duplicate_email_raises_409(self):
+        """Мокаем БД с существующим email, дубликат — проверяем HTTPException 409."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = usr_models.UserModel(id="USER0001", email="dup@example.com")
@@ -243,6 +257,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 409)
 
     def test_password_handler_boundary_3_chars_raises_422(self):
+        """Мокаем БД scalar=None, пароль '123' (3 символа) — проверяем 422."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -254,6 +269,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 422)
 
     def test_password_handler_empty_password_raises_422(self):
+        """Мокаем БД scalar=None, пустой пароль — проверяем HTTPException 422."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -265,6 +281,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 422)
 
     def test_role_handler_invalid_role_raises_422(self):
+        """Мокаем БД scalar=None, роль 'SUPERUSER' — проверяем HTTPException 422."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -276,6 +293,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 422)
 
     def test_role_handler_none_defaults_to_client_and_passes(self):
+        """Мокаем БД scalar=None, роль None — цепочка проходит, роль по умолчанию CLIENT."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -285,6 +303,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         self.chain.handle(mock_db, data)
 
     def test_register_schema_exact_min_boundaries_pass(self):
+        """Создаём RegisterSchema на минимальных границах полей, проверяем роль CLIENT."""
         # Act
         schema = usr_schemas.RegisterSchema(
             email="a@b.c",
@@ -297,6 +316,7 @@ class TestUserValidationChainAndSchemas(unittest.TestCase):
         self.assertEqual(schema.role, "CLIENT")
 
     def test_register_schema_below_min_length_raises_validation_error(self):
+        """Создаём RegisterSchema с полями короче минимума, ждём ValidationError."""
         # Act & Assert
         with self.assertRaises(ValidationError):
             usr_schemas.RegisterSchema(
@@ -311,12 +331,15 @@ class TestUsersServiceFacade(unittest.TestCase):
     """Тесты паттерна Facade и Observer в users_service с моком БД."""
 
     def setUp(self):
+        """Сбрасываем синглтон UsersConfigSingleton._instance перед каждым тестом."""
         usr_patterns.UsersConfigSingleton._instance = None
 
     def tearDown(self):
+        """Сбрасываем синглтон UsersConfigSingleton._instance после каждого теста."""
         usr_patterns.UsersConfigSingleton._instance = None
 
     def test_register_valid_user_commits_notifies_and_returns_jwt(self):
+        """Мокаем БД, регистрируем с пробелами в полях, проверяем trim, commit и JWT."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -346,6 +369,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertEqual(len(token.split(".")), 3)
 
     def test_register_isolates_observer_exception(self):
+        """Мокаем БД и observer с RuntimeError, register всё равно возвращает user и токен."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -364,6 +388,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertTrue(token)
 
     def test_login_valid_credentials_returns_user_and_token(self):
+        """Мокаем БД с хешем 'pass123', login верхним регистром email — проверяем user и sub."""
         # Arrange
         pwd_hash = usr_patterns.PasswordHasher.hash_password("pass123")
         stored_user = usr_models.UserModel(
@@ -386,6 +411,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertEqual(usr_patterns.JwtTokenProvider.verify_token(token)["sub"], "USER0001")
 
     def test_login_unknown_user_raises_401(self):
+        """Мокаем БД scalar=None, login несуществующего email — проверяем HTTPException 401."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalar.return_value = None
@@ -397,6 +423,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 401)
 
     def test_verify_token_enriches_from_db_when_user_exists(self):
+        """Мокаем БД с user MANAGER, verify_token — проверяем свежие email/role/full_name."""
         # Arrange
         token = usr_patterns.JwtTokenProvider.create_token("USER0001", "CLIENT", "old@example.com")
         db_user = usr_models.UserModel(
@@ -420,6 +447,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertEqual(result["full_name"], "Иванов Иван")
 
     def test_verify_token_falls_back_to_claims_when_user_absent_in_db(self):
+        """Мокаем БД get=None, verify_token — проверяем fallback на claims USER0099/EMPLOYEE."""
         # Arrange
         token = usr_patterns.JwtTokenProvider.create_token("USER0099", "EMPLOYEE", "e@example.com")
         mock_db = MagicMock()
@@ -434,6 +462,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertEqual(result["role"], "EMPLOYEE")
 
     def test_get_user_by_id_not_found_raises_404(self):
+        """Мокаем БД get=None, get_user_by_id('NOPE') — проверяем HTTPException 404."""
         # Arrange
         mock_db = MagicMock()
         mock_db.get.return_value = None
@@ -445,6 +474,7 @@ class TestUsersServiceFacade(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 404)
 
     def test_list_users_empty_returns_empty_list(self):
+        """Мокаем БД пустой список, list_users(role='employee') — проверяем []."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalars.return_value.all.return_value = []

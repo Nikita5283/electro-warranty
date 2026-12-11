@@ -1,9 +1,3 @@
-"""Unit-тесты frontend-service.
-
-Health, динамический config.js (hostname/порт gateway, override URL)
-и выдача SPA с кабинетами.
-"""
-
 import importlib
 import os
 import sys
@@ -35,6 +29,7 @@ class TestFrontendService(unittest.TestCase):
     """Тесты frontend-service: health, динамический config.js и выдача SPA."""
 
     def test_health_returns_ok(self):
+        """Через TestClient(app) GET /health: ждём 200 и JSON {status: ok, service: frontend-service}."""
         # Arrange
         client = TestClient(fe_main.app)
 
@@ -46,6 +41,7 @@ class TestFrontendService(unittest.TestCase):
         self.assertEqual(resp.json(), {"status": "ok", "service": "frontend-service"})
 
     def test_config_js_default_uses_dynamic_hostname_port_8000(self):
+        """Патчим PUBLIC_GATEWAY_URL='' , GET /config.js через TestClient: ждём 200 и текст с портом 8000."""
         # Arrange
         client = TestClient(fe_main.app)
 
@@ -58,6 +54,7 @@ class TestFrontendService(unittest.TestCase):
         self.assertIn("8000", resp.text)
 
     def test_config_js_respects_public_gateway_url_override(self):
+        """Патчим PUBLIC_GATEWAY_URL='https://gw.example.com', GET /config.js: ждём 200 и этот URL в тексте."""
         # Arrange
         client = TestClient(fe_main.app)
 
@@ -70,6 +67,7 @@ class TestFrontendService(unittest.TestCase):
         self.assertIn("https://gw.example.com", resp.text)
 
     def test_root_serves_html_cabinets_page(self):
+        """Через TestClient GET /: ждём 200 и HTML с подстрокой 'nds' (страница кабинетов)."""
         # Arrange
         client = TestClient(fe_main.app)
 

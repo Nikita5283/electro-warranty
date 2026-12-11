@@ -1,9 +1,3 @@
-"""Unit-тесты locker-service.
-
-Singleton-конфиг и схемы, паттерн State для ячеек, Observer/Facade
-с моком БД.
-"""
-
 import importlib
 import os
 import sys
@@ -53,12 +47,15 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
     """Тесты Singleton, свойств CellModel и граничной валидации схем locker_service."""
 
     def setUp(self):
+        """Сбрасываем LockerConfigSingleton._instance=None перед каждым тестом, чтобы конфиг создавался заново."""
         lk_patterns.LockerConfigSingleton._instance = None
 
     def tearDown(self):
+        """Сбрасываем LockerConfigSingleton._instance=None после теста, чтобы синглтон не тёк между тестами."""
         lk_patterns.LockerConfigSingleton._instance = None
 
     def test_config_singleton_parses_and_strips_seed_cells(self):
+        """Ставим SEED_CELLS=' A-101 , , B-201 ', создаём синглтон дважды: один объект, список без пробелов/пустых."""
         # Arrange
         with patch.dict(os.environ, {"SEED_CELLS": " A-101 , , B-201 "}):
             lk_patterns.LockerConfigSingleton._instance = None
@@ -72,6 +69,7 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
         self.assertEqual(cfg1.seed_cells, ["A-101", "B-201"])
 
     def test_config_singleton_empty_env_returns_empty_list(self):
+        """Ставим SEED_CELLS='', создаём LockerConfigSingleton: ждём seed_cells == пустой список []."""
         # Arrange
         with patch.dict(os.environ, {"SEED_CELLS": ""}):
             lk_patterns.LockerConfigSingleton._instance = None
@@ -83,6 +81,7 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
         self.assertEqual(cfg.seed_cells, [])
 
     def test_cell_model_request_id_without_active_assignment_returns_none(self):
+        """Ячейка C1 FREE с назначением released_at задан: active_assignment и request_id должны быть None."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.FREE)
         cell.assignments = [
@@ -96,6 +95,7 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
         self.assertIsNone(cell.request_id)
 
     def test_cell_model_request_id_returns_active_assignment_request(self):
+        """Ячейка OCCUPIED с двумя назначениями, одно released_at=None: request_id равен активному REQ00002."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = [
@@ -107,6 +107,7 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
         self.assertEqual(cell.request_id, "REQ00002")
 
     def test_create_cell_schema_exact_boundaries_pass(self):
+        """Создаём CreateCellSchema с code='A' и кодом из 20 X: обе границы проходят, длина равна 20."""
         # Act
         min_cell = lk_schemas.CreateCellSchema(code="A")
         max_cell = lk_schemas.CreateCellSchema(code="X" * 20)
@@ -116,6 +117,7 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
         self.assertEqual(len(max_cell.code), 20)
 
     def test_create_cell_schema_empty_or_too_long_raises_validation_error(self):
+        """Создаём CreateCellSchema с code='' и с 21 символом: в обоих случаях ждём ValidationError."""
         # Act & Assert
         with self.assertRaises(ValidationError):
             lk_schemas.CreateCellSchema(code="")
@@ -123,6 +125,7 @@ class TestConfigModelsAndSchemas(unittest.TestCase):
             lk_schemas.CreateCellSchema(code="X" * 21)
 
     def test_cell_action_schema_empty_or_too_long_raises_validation_error(self):
+        """Создаём CellActionSchema с request_id='' и из 9 R: в обоих случаях ждём ValidationError."""
         # Act & Assert
         with self.assertRaises(ValidationError):
             lk_schemas.CellActionSchema(request_id="")
@@ -134,6 +137,7 @@ class TestCellStates(unittest.TestCase):
     """Тесты паттерна State (FreeState, OccupiedState) в locker_service."""
 
     def test_free_state_occupy_returns_true(self):
+        """Свободная ячейка A-101 FREE: FreeState().occupy(cell, REQ00001) возвращает True."""
         # Arrange
         cell = lk_models.CellModel(code="A-101", status=lk_models.FREE)
 
@@ -144,6 +148,7 @@ class TestCellStates(unittest.TestCase):
         self.assertTrue(changed)
 
     def test_free_state_release_is_idempotent_and_returns_false(self):
+        """Свободная ячейка A-101 FREE: FreeState().release(cell, REQ00001) идемпотентно возвращает False."""
         # Arrange
         cell = lk_models.CellModel(code="A-101", status=lk_models.FREE)
 
@@ -154,6 +159,7 @@ class TestCellStates(unittest.TestCase):
         self.assertFalse(changed)
 
     def test_occupied_state_occupy_same_request_returns_false(self):
+        """Занятая ячейка с активным REQ00001: OccupiedState().occupy тем же REQ00001 возвращает False."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = [lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)]
@@ -165,6 +171,7 @@ class TestCellStates(unittest.TestCase):
         self.assertFalse(changed)
 
     def test_occupied_state_occupy_other_request_raises_409(self):
+        """Занятая REQ00001: OccupiedState().occupy чужим REQ00002 ждёт HTTPException со статусом 409."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = [lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)]
@@ -175,6 +182,7 @@ class TestCellStates(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 409)
 
     def test_occupied_state_release_same_request_returns_true(self):
+        """Занятая REQ00001: OccupiedState().release тем же REQ00001 возвращает True."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = [lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)]
@@ -186,6 +194,7 @@ class TestCellStates(unittest.TestCase):
         self.assertTrue(changed)
 
     def test_occupied_state_release_other_request_raises_409(self):
+        """Занятая REQ00001: OccupiedState().release чужим REQ00002 ждёт HTTPException со статусом 409."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = [lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)]
@@ -200,12 +209,15 @@ class TestObserversAndFacade(unittest.TestCase):
     """Тесты паттернов Observer и Facade в locker_service с моком БД."""
 
     def setUp(self):
+        """Сбрасываем LockerConfigSingleton._instance=None перед каждым тестом, чтобы конфиг создавался заново."""
         lk_patterns.LockerConfigSingleton._instance = None
 
     def tearDown(self):
+        """Сбрасываем LockerConfigSingleton._instance=None после теста, чтобы синглтон не тёк между тестами."""
         lk_patterns.LockerConfigSingleton._instance = None
 
     def test_cell_assignment_observer_occupy_adds_assignment(self):
+        """Мок БД MagicMock: Observer.update по событию occupy REQ00001 делает один add с request_id и released_at=None."""
         # Arrange
         mock_db = MagicMock()
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
@@ -221,6 +233,7 @@ class TestObserversAndFacade(unittest.TestCase):
         self.assertIsNone(assignment.released_at)
 
     def test_cell_assignment_observer_release_sets_released_at(self):
+        """Мок БД, активная assignment REQ00001: Observer.update по release выставляет assignment.released_at."""
         # Arrange
         mock_db = MagicMock()
         assignment = lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)
@@ -235,6 +248,7 @@ class TestObserversAndFacade(unittest.TestCase):
         self.assertIsNotNone(assignment.released_at)
 
     def test_cell_assignment_observer_release_without_active_assignment_is_safe(self):
+        """Мок БД, assignments=[]: Observer.update по release не падает и не вызывает mock_db.add."""
         # Arrange
         mock_db = MagicMock()
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.FREE)
@@ -246,6 +260,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.add.assert_not_called()
 
     def test_audit_log_observer_records_request_id_when_present(self):
+        """Мок БД: AuditLogDbObserver.update по occupy REQ00001 пишет запись action=occupy, new_value с REQ00001."""
         # Arrange
         mock_db = MagicMock()
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
@@ -261,6 +276,7 @@ class TestObserversAndFacade(unittest.TestCase):
         self.assertEqual(entry.new_value, "OCCUPIED (REQ00001)")
 
     def test_facade_seed_cells_skips_when_already_populated(self):
+        """Мок БД scalars.first уже даёт CellModel C1: facade.seed_cells() не вызывает add и commit."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalars.return_value.first.return_value = lk_models.CellModel(id="C1", code="A-101", status=lk_models.FREE)
@@ -274,6 +290,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.commit.assert_not_called()
 
     def test_facade_seed_cells_populates_when_empty(self):
+        """Мок БД пуста, SEED_CELLS='A-101,A-102': seed_cells() делает 4 add (2 ячейки+2 аудита) и один commit."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalars.return_value.first.return_value = None
@@ -289,6 +306,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.commit.assert_called_once()
 
     def test_facade_list_cells_empty_returns_empty_list(self):
+        """Мок БД scalars.all() возвращает []: facade.list_cells(status_filter='FREE') возвращает пустой список."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalars.return_value.all.return_value = []
@@ -301,6 +319,7 @@ class TestObserversAndFacade(unittest.TestCase):
         self.assertEqual(cells, [])
 
     def test_facade_create_cell_integrity_error_rolls_back_and_raises_409(self):
+        """Мок БД flush бросает IntegrityError: facade.create_cell('A-101') ждёт 409, rollback есть, commit нет."""
         # Arrange
         mock_db = MagicMock()
         mock_db.flush.side_effect = IntegrityError("dup", {}, Exception("UNIQUE constraint failed"))
@@ -314,6 +333,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.commit.assert_not_called()
 
     def test_facade_occupy_unknown_cell_raises_404(self):
+        """Мок БД scalars.first=None: facade.occupy_cell('Z-999', REQ00001) ждёт HTTPException 404."""
         # Arrange
         mock_db = MagicMock()
         mock_db.scalars.return_value.first.return_value = None
@@ -325,6 +345,7 @@ class TestObserversAndFacade(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 404)
 
     def test_facade_occupy_free_cell_transitions_status_and_commits(self):
+        """Мок БД даёт свободную A-101: facade.occupy_cell(...,REQ00001) ставит OCCUPIED, commit и refresh один раз."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.FREE)
         cell.assignments = []
@@ -341,6 +362,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.refresh.assert_called_once_with(cell)
 
     def test_facade_occupy_same_request_idempotent_skips_commit(self):
+        """Мок БД: A-101 уже OCCUPIED с REQ00001: повторный occupy_cell тем же id не вызывает commit."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = [lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)]
@@ -356,6 +378,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.commit.assert_not_called()
 
     def test_facade_release_occupied_cell_by_owner_transitions_to_free(self):
+        """Мок БД: A-101 OCCUPIED владельцем REQ00001: release_cell ставит FREE, released_at задан, commit один раз."""
         # Arrange
         assignment = lk_models.CellAssignmentModel(cell_id="C1", request_id="REQ00001", released_at=None)
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
@@ -373,6 +396,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.commit.assert_called_once()
 
     def test_facade_delete_cell_occupied_raises_409(self):
+        """Мок БД даёт OCCUPIED A-101: facade.delete_cell ждёт HTTPException 409, mock_db.delete не вызван."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="A-101", status=lk_models.OCCUPIED)
         cell.assignments = []
@@ -387,6 +411,7 @@ class TestObserversAndFacade(unittest.TestCase):
         mock_db.delete.assert_not_called()
 
     def test_facade_delete_free_unused_cell_succeeds_and_audits(self):
+        """Мок БД даёт свободную C-301 без назначений: delete_cell возвращает deleted=True, delete и commit по разу."""
         # Arrange
         cell = lk_models.CellModel(id="C1", code="C-301", status=lk_models.FREE)
         cell.assignments = []

@@ -1,9 +1,3 @@
-"""Unit-тесты stats-service.
-
-Разбор дат, Adapter внешних сервисов с кешем, форматеры отчётов
-(Strategy, JSON/CSV) и Facade статистики с изоляцией от БД и HTTP.
-"""
-
 import importlib
 import os
 import sys
@@ -53,6 +47,7 @@ class TestParseDate(unittest.TestCase):
     """Тесты функции разбора дат parse_date (положительные, пустота, исключения)."""
 
     def test_parse_date_valid_yyyy_mm_dd_attaches_utc(self):
+        """Парсим '2026-05-10', проверяем дату 2026-05-10 00:00 с tzinfo UTC."""
         # Act
         dt = st_patterns.parse_date("2026-05-10")
 
@@ -60,6 +55,7 @@ class TestParseDate(unittest.TestCase):
         self.assertEqual(dt, datetime(2026, 5, 10, 0, 0, tzinfo=timezone.utc))
 
     def test_parse_date_valid_iso_with_offset_preserves_tzinfo(self):
+        """Парсим ISO со сдвигом +03:00, проверяем час 14 и utcoffset 3 часа."""
         # Act
         dt = st_patterns.parse_date("2026-05-10T14:30:00+03:00")
 
@@ -68,6 +64,7 @@ class TestParseDate(unittest.TestCase):
         self.assertEqual(dt.utcoffset(), timedelta(hours=3))
 
     def test_parse_date_none_and_empty_string_return_default(self):
+        """Парсим None — ждём None; пустую строку с default — тот же fallback."""
         # Arrange
         fallback = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -76,6 +73,7 @@ class TestParseDate(unittest.TestCase):
         self.assertEqual(st_patterns.parse_date("", default=fallback), fallback)
 
     def test_parse_date_invalid_string_handles_exception_and_returns_default(self):
+        """Парсим битую строку с default, проверяем fallback вместо исключения."""
         # Arrange
         fallback = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -90,12 +88,15 @@ class TestExternalServiceAdapter(unittest.TestCase):
     """Тесты паттерна Adapter + Caching в stats_service с моком httpx.Client."""
 
     def setUp(self):
+        """Сбрасываем синглтон StatsConfigSingleton._instance перед каждым тестом."""
         st_clients.StatsConfigSingleton._instance = None
 
     def tearDown(self):
+        """Сбрасываем синглтон StatsConfigSingleton._instance после каждого теста."""
         st_clients.StatsConfigSingleton._instance = None
 
     def test_get_employee_name_empty_id_returns_unassigned_without_http(self):
+        """Мокаем httpx.Client, зовём с None и '' — ждём 'Не назначен', HTTP не вызывается."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         adapter = st_clients.ExternalServiceAdapter(http_client=mock_http)
@@ -110,6 +111,7 @@ class TestExternalServiceAdapter(unittest.TestCase):
         mock_http.get.assert_not_called()
 
     def test_get_employee_name_200_uses_cache_on_second_call(self):
+        """Мокаем HTTP 200 с ФИО, зовём дважды EMP00001 — имя из кеша, get вызван 1 раз."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         mock_http.get.return_value = httpx.Response(
@@ -129,6 +131,7 @@ class TestExternalServiceAdapter(unittest.TestCase):
         mock_http.get.assert_called_once()
 
     def test_get_employee_name_network_error_returns_fallback(self):
+        """Мокаем ConnectError httpx, зовём EMP00001 — ждём fallback 'Петров Пётр Петрович'."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         mock_http.get.side_effect = httpx.ConnectError("users-service down")
@@ -141,6 +144,7 @@ class TestExternalServiceAdapter(unittest.TestCase):
         self.assertEqual(name, "Петров Пётр Петрович")
 
     def test_get_employee_name_unknown_id_on_404_returns_id(self):
+        """Мокаем HTTP 404 для EMP99999, проверяем, что возвращается сам id."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         mock_http.get.return_value = httpx.Response(
@@ -156,6 +160,7 @@ class TestExternalServiceAdapter(unittest.TestCase):
         self.assertEqual(name, "EMP99999")
 
     def test_get_product_info_empty_id_returns_unknown_without_http(self):
+        """Мокаем httpx.Client, зовём с None — ждём 'Неизвестный товар', HTTP не вызывается."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         adapter = st_clients.ExternalServiceAdapter(http_client=mock_http)
@@ -168,6 +173,7 @@ class TestExternalServiceAdapter(unittest.TestCase):
         mock_http.get.assert_not_called()
 
     def test_get_product_info_200_caches_result(self):
+        """Мокаем HTTP 200 товара PROD0002, зовём дважды — результат из кеша, get 1 раз."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         mock_http.get.return_value = httpx.Response(
@@ -187,6 +193,7 @@ class TestExternalServiceAdapter(unittest.TestCase):
         mock_http.get.assert_called_once()
 
     def test_get_product_info_timeout_returns_unknown_fallback(self):
+        """Мокаем ReadTimeout httpx для PROD7777 — ждём fallback с категорией 'Электротовары'."""
         # Arrange
         mock_http = MagicMock(spec=httpx.Client)
         mock_http.get.side_effect = httpx.ReadTimeout("timeout")
@@ -203,6 +210,7 @@ class TestReportFormatters(unittest.TestCase):
     """Тесты паттерна Strategy (JsonReportFormatter, CsvReportFormatter) и BOM-экспорта."""
 
     def test_json_formatter_returns_data_unchanged(self):
+        """Форматируем пустой DTO через JsonReportFormatter, проверяем тот же объект (is)."""
         # Arrange
         dto = st_schemas.StatsProductsOut(total_claims=0, products=[])
         formatter = st_patterns.JsonReportFormatter()
@@ -214,6 +222,7 @@ class TestReportFormatters(unittest.TestCase):
         self.assertIs(result, dto)
 
     def test_csv_format_requests_empty_list_contains_only_header(self):
+        """Форматируем пустой список заявок в CSV, проверяем только строку заголовка."""
         # Arrange
         dto = st_schemas.StatsRequestsOut(
             total_requests=0, by_status={}, avg_duration_days=0.0, avg_duration_hours=0.0, requests=[]
@@ -228,6 +237,7 @@ class TestReportFormatters(unittest.TestCase):
         self.assertEqual(lines[0], "№ заявки;Дата создания;Товар;Сотрудник;Статус;Дата закрытия")
 
     def test_csv_format_requests_marks_open_request_as_in_progress(self):
+        """Форматируем открытую заявку REQ00001 в CSV, проверяем строку с 'В работе'."""
         # Arrange
         now = datetime(2026, 6, 1, 10, 0, 0, tzinfo=timezone.utc)
         dto = st_schemas.StatsRequestsOut(
@@ -255,6 +265,7 @@ class TestReportFormatters(unittest.TestCase):
         self.assertEqual(lines[1], "REQ00001;2026-06-01 10:00:00;Смартфон;Петров П.П.;принят;В работе")
 
     def test_csv_format_employees_formats_avg_days_to_two_decimals(self):
+        """Форматируем сотрудника с avg 1.5 в CSV, проверяем '1.50' во второй строке."""
         # Arrange
         dto = st_schemas.StatsEmployeesOut(
             total_employees=1,
@@ -278,6 +289,7 @@ class TestReportFormatters(unittest.TestCase):
         self.assertEqual(lines[1], "Петров Пётр;2;1.50")
 
     def test_csv_format_products_empty_contains_only_header(self):
+        """Форматируем пустой список товаров в CSV, проверяем только заголовок."""
         # Arrange
         dto = st_schemas.StatsProductsOut(total_claims=0, products=[])
 
@@ -288,6 +300,7 @@ class TestReportFormatters(unittest.TestCase):
         self.assertEqual(csv_text.strip(), "Товар;Категория;Количество заявок")
 
     def test_create_csv_response_adds_utf8_bom_and_attachment_header(self):
+        """Вызываем create_csv_response, проверяем BOM, text/csv и Content-Disposition."""
         # Act
         response = st_routers.create_csv_response("a;b\r\n", "report.csv")
 
@@ -301,6 +314,7 @@ class TestStatsServiceFacade(unittest.TestCase):
     """Тесты паттерна Facade в stats_service с изоляцией от БД и HTTP."""
 
     def _make_facade(self, requests_list):
+        """Мокаем БД и adapter (имя/товар по id), собираем Facade, возвращаем тройку."""
         mock_db = MagicMock()
         mock_db.scalars.return_value.all.return_value = requests_list
         mock_adapter = MagicMock()
@@ -312,6 +326,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         return st_patterns.StatsServiceFacade(mock_db, adapter=mock_adapter), mock_db, mock_adapter
 
     def test_calculate_requests_stats_empty_db_returns_zeros(self):
+        """Мокаем пустую БД, вызываем calculate_requests_stats — ждём нули и пустой список."""
         # Arrange
         facade, _, _ = self._make_facade([])
 
@@ -326,6 +341,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertEqual(stats.requests, [])
 
     def test_calculate_requests_stats_clamps_negative_duration_and_averages_closed_only(self):
+        """Фейк БД: закрытая 24ч, инвертированная -5ч, открытая — проверяем среднее 12ч, 0.5 дн."""
         # Arrange
         t0 = datetime(2026, 5, 10, 12, 0, tzinfo=timezone.utc)
         req_closed = st_models.ServiceRequestModel(
@@ -375,6 +391,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertIsNone(stats.requests[2].duration_hours)
 
     def test_calculate_employees_stats_empty_db_returns_empty(self):
+        """Мокаем пустую БД, вызываем calculate_employees_stats — ждём 0 сотрудников и []."""
         # Arrange
         facade, _, _ = self._make_facade([])
 
@@ -386,6 +403,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertEqual(stats.employees, [])
 
     def test_calculate_employees_stats_groups_unassigned_and_counts_statuses(self):
+        """Мокаем 3 заявки EMP00001 и None, проверяем группы, счётчики и UNASSIGNED."""
         # Arrange
         t0 = datetime(2026, 5, 1, 0, 0, tzinfo=timezone.utc)
         req_done = st_models.ServiceRequestModel(
@@ -437,6 +455,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         mock_adapter.get_employee_name.assert_called_once_with("EMP00001")
 
     def test_calculate_products_stats_sorts_descending_and_handles_null_product_id(self):
+        """Мокаем 4 заявки с null product_id, проверяем сортировку по убыванию и UNKNOWN."""
         # Arrange
         t0 = datetime(2026, 5, 1, 0, 0, tzinfo=timezone.utc)
         requests = [
@@ -469,6 +488,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertEqual({p.product_id for p in stats.products}, {"PROD0001", "PROD0002", "UNKNOWN"})
 
     def test_get_filtered_requests_short_to_date_extends_to_end_of_day(self):
+        """Мокаем БД, зовём _get_filtered_requests, проверяем границы дня 00:00 и 23:59:59."""
         # Arrange
         facade, mock_db, _ = self._make_facade([])
 
@@ -482,6 +502,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertIn(datetime(2026, 5, 10, 23, 59, 59, tzinfo=timezone.utc), params)
 
     def test_calculate_requests_stats_handles_mixed_naive_and_aware_dates(self):
+        """Мокаем заявку naive→aware на 4 часа, проверяем avg_duration_hours == 4.0."""
         # Arrange
         naive_created = datetime(2026, 5, 10, 10, 0, 0)
         aware_closed = datetime(2026, 5, 10, 14, 0, 0, tzinfo=timezone.utc)
@@ -505,11 +526,13 @@ class TestStatsServiceFacade(unittest.TestCase):
         self.assertEqual(stats.avg_duration_hours, 4.0)
 
     def test_internal_notify_endpoints_return_accepted(self):
+        """Вызываем notify_request_closed и notify_event, проверяем status 'accepted' у обоих."""
         # Act & Assert
         self.assertEqual(st_routers.notify_request_closed("REQ1")["status"], "accepted")
         self.assertEqual(st_routers.notify_event({"request_id": "REQ1"})["status"], "accepted")
 
     def test_sync_serviced_cells_skips_when_locker_url_not_configured(self):
+        """Мокаем adapter без locker_url, зовём sync — ждём 0, БД и ячейки не трогаем."""
         # Arrange
         facade, mock_db, mock_adapter = self._make_facade([])
         mock_adapter.config = MagicMock(locker_service_url="")
@@ -523,6 +546,7 @@ class TestStatsServiceFacade(unittest.TestCase):
         mock_adapter.occupy_locker_cell.assert_not_called()
 
     def test_sync_serviced_cells_occupies_cells_for_serviced_requests(self):
+        """Мокаем adapter с locker_url и заявку 'товар обслужен', проверяем sync=1, ячейку A-102."""
         # Arrange
         req = st_models.ServiceRequestModel(
             id="REQ00003",
