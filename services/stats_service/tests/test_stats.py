@@ -1,3 +1,9 @@
+"""Интеграционные тесты stats-service.
+
+Проверяют HTTP API статистики на временной БД: health и отчёты
+по заявкам/сотрудникам/товарам в JSON и CSV форматах.
+"""
+
 import os
 import sys
 from pathlib import Path
@@ -11,7 +17,22 @@ if str(SERVICE_DIR) not in sys.path:
 
 @pytest.fixture(scope="module")
 def client():
-    original_modules = sys.modules.copy()
+    """Поднимает stats-service на временной БД заявок.
+
+    Перед импортом сбрасывает локальные модули (main/database/...) из
+    sys.modules, иначе при запуске всего набора из корня `from main
+    import app` может вернуть приложение другого сервиса; после
+    тестов модули и sys.path восстанавливаются.
+    """
+    local_modules = ["main", "database", "models", "patterns", "schemas", "routers", "clients"]
+    prev_sys_path = list(sys.path)
+    prev_modules = {name: sys.modules.get(name) for name in local_modules}
+    for name in local_modules:
+        sys.modules.pop(name, None)
+    if str(SERVICE_DIR) in sys.path:
+        sys.path.remove(str(SERVICE_DIR))
+    sys.path.insert(0, str(SERVICE_DIR))
+
     db_test_path = SERVICE_DIR / "test_requests.db"
     if db_test_path.exists():
         db_test_path.unlink()
@@ -28,12 +49,17 @@ def client():
         except Exception:
             pass
 
-    for k in list(sys.modules.keys()):
-        if k not in original_modules and ("models" in k or "database" in k or "patterns" in k):
-            del sys.modules[k]
+    # Восстанавливаем модули и sys.path, которые были до фикстуры
+    for name, module in prev_modules.items():
+        if module is not None:
+            sys.modules[name] = module
+        else:
+            sys.modules.pop(name, None)
+    sys.path[:] = prev_sys_path
 
 
 def test_health_check(client):
+    """GET /health возвращает статус ok и имя сервиса."""
     response = client.get("/health")
     assert response.status_code == 200
     data = response.json()
@@ -42,6 +68,7 @@ def test_health_check(client):
 
 
 def test_stats_requests_json(client):
+    """JSON-отчёт по заявкам: сводка по статусам и список заявок."""
     response = client.get("/api/v1/stats/requests")
     assert response.status_code == 200
     data = response.json()
@@ -54,6 +81,7 @@ def test_stats_requests_json(client):
 
 
 def test_stats_requests_csv(client):
+    """CSV-отчёт по заявкам: заголовки таблицы и content-type."""
     response = client.get("/api/v1/stats/requests?format=csv")
     assert response.status_code == 200
     assert "text/csv" in response.headers.get("content-type", "")
@@ -63,6 +91,7 @@ def test_stats_requests_csv(client):
 
 
 def test_stats_employees_json(client):
+    """JSON-отчёт по сотрудникам: список не пуст, нужные поля на месте."""
     response = client.get("/api/v1/stats/employees")
     assert response.status_code == 200
     data = response.json()
@@ -76,6 +105,7 @@ def test_stats_employees_json(client):
 
 
 def test_stats_employees_csv(client):
+    """CSV-отчёт по сотрудникам: заголовки таблицы и content-type."""
     response = client.get("/api/v1/stats/employees?format=csv")
     assert response.status_code == 200
     assert "text/csv" in response.headers.get("content-type", "")
@@ -85,6 +115,7 @@ def test_stats_employees_csv(client):
 
 
 def test_stats_products_json(client):
+    """JSON-отчёт по товарам: сортировка по убыванию числа заявок."""
     response = client.get("/api/v1/stats/products")
     assert response.status_code == 200
     data = response.json()
@@ -98,6 +129,7 @@ def test_stats_products_json(client):
 
 
 def test_stats_products_csv(client):
+    """CSV-отчёт по товарам: заголовки таблицы и content-type."""
     response = client.get("/api/v1/stats/products?format=csv")
     assert response.status_code == 200
     assert "text/csv" in response.headers.get("content-type", "")
